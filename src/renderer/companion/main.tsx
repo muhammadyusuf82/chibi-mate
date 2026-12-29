@@ -1,13 +1,16 @@
 import { createRoot } from 'react-dom/client'
+import { CHARACTERS } from '../../shared/settings'
 import { App } from './App'
 import type { Figure } from './figure'
 
 /** Only the chosen look is loaded: the flat one leaves the graphics card and 3D code alone. */
 async function choose(): Promise<(canvas: HTMLCanvasElement) => Figure> {
-  if (new URLSearchParams(location.search).get('look') === '2d') {
+  const query = new URLSearchParams(location.search)
+  if (query.get('look') === '2d') {
     document.body.classList.add('flat')
-    const { StickerScene } = await import('./stickerScene')
-    return canvas => new StickerScene(canvas)
+    const [{ StickerScene }, { SHEETS }] = await Promise.all([import('./stickerScene'), import('./stickers')])
+    const who = CHARACTERS.find(c => c === query.get('who')) ?? 'hat'
+    return canvas => new StickerScene(canvas, who, SHEETS[who])
   }
   const { CharacterScene } = await import('./scene')
   return canvas => new CharacterScene(canvas)

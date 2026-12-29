@@ -1,12 +1,15 @@
 import type { ReplyKey } from '../../core/replies'
+import type { Character } from '../../shared/settings'
 import type { CharacterCue, MoodLevel } from '../../shared/types'
 
-/** File names in resources/stickers, without the extension. */
+/** The feelings there are stickers for. */
 export const STICKERS = [
   'wave', 'like', 'done', 'cry', 'question', 'shock', 'love', 'pout',
   'teach', 'party', 'snack', 'sing', 'tears', 'calm', 'angry', 'search'
 ] as const
 export type Sticker = (typeof STICKERS)[number]
+export const FEELINGS = [...STICKERS, 'sleep'] as const
+export type Feeling = (typeof FEELINGS)[number]
 
 const BY_REPLY: Partial<Record<ReplyKey, Sticker>> = {
   timer: 'done', timerCancelled: 'done', opened: 'done', modelSwitched: 'done',
@@ -20,7 +23,7 @@ const BY_REPLY: Partial<Record<ReplyKey, Sticker>> = {
 }
 
 /** `variant` alternates, so that petting does not always look the same. */
-export function pickSticker(s: { cue: CharacterCue; mood: MoodLevel; reply: ReplyKey | null; variant: number }): Sticker {
+export function pickSticker(s: { cue: CharacterCue; mood: MoodLevel; reply: ReplyKey | null; variant: number }): Feeling {
   switch (s.cue) {
     case 'held': case 'fall': return 'shock'
     case 'listen': return 'question'
@@ -35,8 +38,39 @@ export function pickSticker(s: { cue: CharacterCue; mood: MoodLevel; reply: Repl
     case 'hurt': return 'cry'
     case 'dance': return 'sing'
     case 'happy': return s.variant % 2 ? 'like' : 'love'
-    case 'sleep': return 'cry' // curled up under the hat; the scene leaves out the tears and adds "z z z"
+    case 'sleep': return 'sleep'
   }
   if (s.mood === 'offended' || s.mood === 'grumpy') return 'angry'
   return s.cue === 'sit' ? 'snack' : 'calm'
+}
+
+/** One character: its files in resources/stickers/<name>, and which of them shows each feeling. */
+export interface Sheet {
+  files: readonly string[]
+  picture: Record<Feeling, string>
+  /** Where "z z z" starts, counted from between the feet. */
+  snore: { x: number; y: number }
+  /** The sleeping picture is another one with its sides cut away. */
+  curled?: boolean
+}
+
+export const SHEETS: Record<Character, Sheet> = {
+  hat: {
+    files: STICKERS,
+    // asleep it is curled up under the hat: the crying picture without the tears
+    picture: { ...(Object.fromEntries(STICKERS.map(s => [s, s])) as Record<Sticker, string>), sleep: 'cry' },
+    snore: { x: 52, y: -112 },
+    curled: true
+  },
+  horns: { // five pictures for everything
+    files: ['guard', 'question', 'dots', 'victory', 'doze'],
+    picture: {
+      calm: 'guard', angry: 'guard',
+      question: 'question',
+      search: 'dots', shock: 'dots', tears: 'dots', cry: 'dots', pout: 'dots',
+      wave: 'victory', like: 'victory', done: 'victory', love: 'victory', party: 'victory', sing: 'victory', teach: 'victory',
+      snack: 'doze', sleep: 'doze'
+    },
+    snore: { x: 58, y: -120 }
+  }
 }

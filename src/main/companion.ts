@@ -17,7 +17,7 @@ import type { SpeechService } from './speech/service'
 import { JsonStore, type Preferences } from './store'
 import { Timers } from './timers'
 import type { Provider } from '../shared/models'
-import type { Look } from '../shared/settings'
+import type { Character, Look } from '../shared/settings'
 import { COMPANION_SIZE, createCompanionWindow, setClickThrough, TEST_MODE, showLook } from './window'
 
 const moment = z.number().nullable()
@@ -37,7 +37,8 @@ export interface CompanionDeps {
   prefs: Preferences
   ai: AiPort
   hasKey: (p: Provider) => boolean
-  hasStickers: boolean
+  /** The flat characters whose pictures are installed. */
+  characters: Character[]
   speech: SpeechService
   openMenu: (win: BrowserWindow) => void
 }
@@ -46,7 +47,8 @@ export interface CompanionDeps {
 export class Companion {
   readonly window: BrowserWindow
   #d: CompanionDeps
-  #look: Look
+  /** What the window shows now, see showLook. */
+  #page: string
   #brain: Brain
   #cache: AnswerCache
   #moodStore: JsonStore<MoodState>
@@ -70,8 +72,8 @@ export class Companion {
 
   constructor(d: CompanionDeps) {
     this.#d = d
-    this.#look = this.#wantedLook()
-    this.window = createCompanionWindow(this.#look)
+    this.#page = this.#wantedPage()
+    this.window = createCompanionWindow(this.#page)
     this.#moodStore = new JsonStore(join(d.dataDir, 'mood.json'), moodSchema, initialMood(Date.now()))
     this.#cacheStore = new JsonStore(join(d.dataDir, 'cache.json'), cacheSchema, [])
     this.#cache = new AnswerCache(this.#cacheStore.read())
@@ -98,11 +100,11 @@ export class Companion {
     this.#listen()
     d.prefs.onChange(() => {
       this.#sendPrefs()
-      if (this.#wantedLook() === this.#look) return
-      this.#look = this.#wantedLook()
+      if (this.#wantedPage() === this.#page) return
+      this.#page = this.#wantedPage()
       this.#brain.interrupt()
       this.#wake()
-      showLook(this.window, this.#look)
+      showLook(this.window, this.#page)
     })
     this.#step()
     setInterval(() => this.#timers.check(), 1000)
@@ -333,7 +335,13 @@ export class Companion {
 
   // ---- helpers
 
-  #wantedLook(): Look { return this.#d.hasStickers ? this.#d.prefs.get().look : '3d' }
+  get #look(): Look { return this.#page === '3d' ? '3d' : '2d' }
+
+  #wantedPage(): string {
+    const { look, character } = this.#d.prefs.get()
+    const who = this.#d.characters.includes(character) ? character : this.#d.characters[0]
+    return look === '2d' && who ? `2d&who=${who}` : '3d'
+  }
 
   #level(): MoodLevel { return moodLevel(this.#brain.mood, Date.now()) }
 

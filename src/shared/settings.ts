@@ -3,6 +3,10 @@ import type { ModelId, Provider } from './models'
 export const LOOKS = ['2d', '3d'] as const
 export type Look = (typeof LOOKS)[number]
 
+/** The flat characters; each has its own folder in resources/stickers. */
+export const CHARACTERS = ['hat', 'horns'] as const
+export type Character = (typeof CHARACTERS)[number]
+
 export interface Settings {
   model: ModelId
   quiet: boolean
@@ -10,6 +14,8 @@ export interface Settings {
   micDeviceId: string | null
   /** Stickers or the 3D figure. */
   look: Look
+  /** Whose stickers the 2D look shows. */
+  character: Character
 }
 
 export type SpeechState =
@@ -17,7 +23,7 @@ export type SpeechState =
   | { phase: 'ready' }
   | { phase: 'failed' }
 
-export type SettingsView = Settings & { keys: Record<Provider, boolean>; tokensToday: number; hasStickers: boolean; speech: SpeechState }
+export type SettingsView = Settings & { keys: Record<Provider, boolean>; tokensToday: number; characters: Character[]; speech: SpeechState }
 
 /** What the settings page may do; implemented by the preload script. A key goes in and never comes out. */
 export interface SettingsBridge {

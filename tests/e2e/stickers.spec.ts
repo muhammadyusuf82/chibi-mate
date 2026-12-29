@@ -4,11 +4,11 @@ import { join } from 'node:path'
 import { DEFAULT_SETTINGS } from '../../src/main/store'
 import { launch, newProfile, pageNamed, snapshot } from './launch'
 
-test.skip(!existsSync('resources/stickers/calm.webp'), 'нужны картинки в resources/stickers')
+test.skip(!existsSync('resources/stickers/hat/calm.webp') || !existsSync('resources/stickers/horns/guard.webp'), 'нужны картинки в resources/stickers')
 
-async function flat() {
+async function flat(character = 'hat') {
   const profile = newProfile()
-  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ ...DEFAULT_SETTINGS, quiet: true, look: '2d' }))
+  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ ...DEFAULT_SETTINGS, quiet: true, look: '2d', character }))
   const started = await launch(profile)
   await expect(started.companion.locator('canvas[data-ready]')).toBeAttached({ timeout: 15_000 })
   return { ...started, profile }
@@ -69,10 +69,31 @@ test('мышь: стикер ловит клик, пустое место про
 
   const again = await launch(newProfile(), { MATE_FIRST_RUN: '1' })
   const settings = await pageNamed(again.app, 'settings')
-  await expect(settings.getByRole('radio', { name: /2D/ })).toBeChecked()
+  await expect(settings.getByRole('radio', { name: '2D: в шляпе' })).toBeChecked()
   await settings.getByRole('radio', { name: /3D/ }).check()
   await expect.poll(() => again.companion.url()).toContain('look=3d')
   await expect(again.companion.locator('canvas[data-head-ratio]')).toBeAttached({ timeout: 15_000 })
   await again.app.close()
   expect(JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8')).look).toBe('2d')
 })
+
+test('второй персонаж выбирается в настройках и меняет картинки по разговору', async () => {
+  const first = await launch(newProfile(), { MATE_FIRST_RUN: '1' })
+  const settings = await pageNamed(first.app, 'settings')
+  await settings.getByRole('radio', { name: '2D: с рожками' }).check()
+  await expect.poll(() => first.companion.url()).toContain('who=horns')
+  await first.app.close()
+
+  const horns = await flat('horns')
+  const pictured = (file: string) => expect(horns.companion.locator('canvas')).toHaveAttribute('data-picture', file, { timeout: 9000 })
+  await pictured('guard')
+  await horns.companion.screenshot({ path: 'test-results/horns-guard.png' })
+  for (const [text, sticker, file] of [['привет', 'wave', 'victory'], ['ты дурак', 'cry', 'dots'], ['спи', 'sleep', 'doze']] as const) {
+    await say(horns.companion, text)
+    await shows(horns.companion, sticker)
+    await pictured(file)
+  }
+  await horns.companion.screenshot({ path: 'test-results/horns-sleep.png' })
+  await horns.app.close()
+})
+

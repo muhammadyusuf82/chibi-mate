@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { LOOKS, type Settings } from '../shared/settings'
+import { CHARACTERS, LOOKS, type Settings } from '../shared/settings'
 import { MODEL_IDS } from '../shared/models'
 
 export type { Settings }
@@ -11,10 +11,11 @@ export const settingsSchema: z.ZodType<Settings> & z.ZodObject = z.object({
   quiet: z.boolean(),
   dailyTokenLimit: z.number().int().min(0).max(100_000_000),
   micDeviceId: z.string().max(500).nullable(),
-  look: z.enum(LOOKS)
+  look: z.enum(LOOKS),
+  character: z.enum(CHARACTERS)
 })
 
-export const DEFAULT_SETTINGS: Settings = { model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d' }
+export const DEFAULT_SETTINGS: Settings = { model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d', character: 'hat' }
 
 /** A file written by an older version lacks the newer settings; that is no reason to lose the rest. */
 export const settingsFileSchema: z.ZodType<Settings> = z.preprocess(

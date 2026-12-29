@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Settings as Values, SettingsView, SpeechState } from '../../shared/settings'
 import { modelName, modelsOf, PROVIDER_NAMES, providerOf, PROVIDERS, type ModelId, type Provider } from '../../shared/models'
+import type { Character } from '../../shared/settings'
+
+const CHARACTER_NAMES: Record<Character, string> = { hat: '2D: в шляпе', horns: '2D: с рожками' }
 
 /** Dollars for a million tokens: question / answer. */
 const ABOUT: Record<ModelId, { about: string; price: string }> = {
@@ -55,14 +58,16 @@ export function Settings() {
       </header>
       <Speech state={view.speech} />
       <Minds view={view} onModel={model => void set({ model })} onKey={refresh} />
-      {view.hasStickers && (
+      {view.characters.length > 0 && (
         <fieldset>
           <legend>Вид</legend>
-          <label className="check">
-            <input type="radio" name="look" checked={view.look === '2d'} onChange={() => void set({ look: '2d' })} />
-            2D, стикеры
-          </label>
-          <p className="hint">Меняются по настроению и разговору. Сам не ходит, мышкой двигается влево и вправо.</p>
+          {view.characters.map(character => (
+            <label key={character} className="check">
+              <input type="radio" name="look" checked={view.look === '2d' && view.character === character} onChange={() => void set({ look: '2d', character })} />
+              {CHARACTER_NAMES[character]}
+            </label>
+          ))}
+          <p className="hint">2D: стикеры меняются по настроению и разговору. Сам не ходит, мышкой двигается влево и вправо.</p>
           <label className="check">
             <input type="radio" name="look" checked={view.look === '3d'} onChange={() => void set({ look: '3d' })} />
             3D, чиби

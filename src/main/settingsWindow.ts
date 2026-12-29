@@ -10,6 +10,7 @@ import type { KeyVault } from './secrets'
 import type { SpeechService } from './speech/service'
 import { settingsSchema, type Preferences } from './store'
 import { lockNavigation } from './window'
+import type { Character } from '../shared/settings'
 
 /** The only pages this window can open in the browser. */
 const CONSOLES: Record<Provider, string> = {
@@ -20,7 +21,7 @@ const CONSOLES: Record<Provider, string> = {
 const provider = z.enum(PROVIDERS)
 const PROGRESS_MS = 250
 
-export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; hasStickers: boolean; usage: UsageMeter; speech: SpeechService; icon: string }
+export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; characters: Character[]; usage: UsageMeter; speech: SpeechService; icon: string }
 
 export class SettingsWindow {
   #d: SettingsDeps
@@ -36,7 +37,7 @@ export class SettingsWindow {
     ipcMain.handle(CH.get, (e): SettingsView => {
       ours(e)
       const keys = { claude: vaults.claude.has(), openai: vaults.openai.has(), gemini: vaults.gemini.has() }
-      return { ...prefs.get(), keys, hasStickers: d.hasStickers, tokensToday: usage.today(), speech: speech.state }
+      return { ...prefs.get(), keys, characters: d.characters, tokensToday: usage.today(), speech: speech.state }
     })
     ipcMain.handle(CH.set, (e, change: unknown) => { ours(e); prefs.set(settingsSchema.partial().strict().parse(change)) })
     ipcMain.handle(CH.saveKey, (e, to: unknown, key: unknown) => {

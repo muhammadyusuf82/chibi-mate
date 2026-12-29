@@ -7,11 +7,11 @@ const dir = () => mkdtempSync(join(tmpdir(), 'mate-store-'))
 const open = (path: string) => new JsonStore(path, settingsFileSchema, DEFAULT_SETTINGS)
 
 test('значения по умолчанию', () =>
-  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d' }))
+  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d', character: 'hat' }))
 test('настройки прошлой версии сохраняются, новое поле получает значение по умолчанию', () => {
   const path = join(dir(), 's.json')
   writeFileSync(path, JSON.stringify({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x' }))
-  expect(open(path).read()).toEqual({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x', look: '2d' })
+  expect(open(path).read()).toEqual({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x', look: '2d', character: 'hat' })
 })
 test('сохраняет и читает заново', () => {
   const path = join(dir(), 'nested', 's.json')

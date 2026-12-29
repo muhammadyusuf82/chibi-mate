@@ -2,7 +2,7 @@ import type { ReplyKey } from '../../core/replies'
 import type { Zone } from '../../shared/bridge'
 import type { CharacterCue, MoodLevel } from '../../shared/types'
 import type { Figure } from './figure'
-import { pickSticker, STICKERS, type Sticker } from './stickers'
+import { pickSticker, type Sheet } from './stickers'
 
 const SIZE_PX = 176
 const FLOOR_PX = 4
@@ -11,29 +11,33 @@ const FRAME_MS = 33
 const POP_MS = 220
 const ALPHA_GRID = 96
 
-/** The flat character: one picture for each feeling, gently breathing. Needs no graphics card. */
+/** The flat character: a picture for each feeling, gently breathing. Needs no graphics card. */
 export class StickerScene implements Figure {
   #canvas: HTMLCanvasElement
   #ctx: CanvasRenderingContext2D
-  #images = new Map<Sticker, ImageBitmap>()
-  #alpha = new Map<Sticker, Uint8ClampedArray>()
+  #sheet: Sheet
+  #folder: string
+  #images = new Map<string, ImageBitmap>()
+  #alpha = new Map<string, Uint8ClampedArray>()
   #cue: CharacterCue = 'idle'
   #mood: MoodLevel = 'neutral'
   #reply: ReplyKey | null = null
   #variant = 0
   #mouth = 0
-  #shown: Sticker = 'calm'
+  #shown = ''
   #shownAt = -Infinity
   #timer: number | undefined
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, folder: string, sheet: Sheet) {
+    this.#folder = folder
+    this.#sheet = sheet
     this.#canvas = canvas
     this.#ctx = canvas.getContext('2d')!
   }
 
   async load(): Promise<void> {
-    await Promise.all(STICKERS.map(async name => {
-      const image = await createImageBitmap(await (await fetch(`/stickers/${name}.webp`)).blob())
+    await Promise.all(this.#sheet.files.map(async name => {
+      const image = await createImageBitmap(await (await fetch(`/stickers/${this.#folder}/${name}.webp`)).blob())
       const small = new OffscreenCanvas(ALPHA_GRID, ALPHA_GRID).getContext('2d', { willReadFrequently: true })!
       small.drawImage(image, 0, 0, ALPHA_GRID, ALPHA_GRID)
       this.#alpha.set(name, small.getImageData(0, 0, ALPHA_GRID, ALPHA_GRID).data)
@@ -65,10 +69,11 @@ export class StickerScene implements Figure {
 
   #draw(): void {
     const now = performance.now()
-    const asleep = this.#cue === 'sleep' && !this.#reply
-    const next = pickSticker({ cue: this.#cue, mood: this.#mood, reply: this.#reply, variant: this.#variant })
-    if (next !== this.#shown) { this.#shown = next; this.#shownAt = now }
-    this.#canvas.dataset.sticker = asleep ? 'sleep' : next
+    const feeling = pickSticker({ cue: this.#cue, mood: this.#mood, reply: this.#reply, variant: this.#variant })
+    const asleep = feeling === 'sleep'
+    const next = this.#sheet.picture[feeling]
+    if (next !== this.#shown) { this.#shown = next; this.#shownAt = now } // pops only when the picture changes
+    Object.assign(this.#canvas.dataset, { sticker: feeling, picture: next })
 
     const { clientWidth: w, clientHeight: h } = this.#canvas
     const width = Math.round(w * devicePixelRatio), height = Math.round(h * devicePixelRatio)
@@ -90,7 +95,7 @@ export class StickerScene implements Figure {
     c.rotate(tilt)
     c.scale(1 - stretch / 2, 1 + stretch)
     c.save()
-    if (asleep) { // without the drops on both sides of the hat
+    if (asleep && this.#sheet.curled) { // without the drops on both sides of the hat
       c.beginPath()
       c.rect(-SIZE_PX * 0.31, -SIZE_PX, SIZE_PX * 0.64, SIZE_PX)
       c.rect(-SIZE_PX / 2, -SIZE_PX * 0.29, SIZE_PX, SIZE_PX * 0.29)
@@ -111,7 +116,8 @@ export class StickerScene implements Figure {
       c.lineWidth = 4
       c.strokeStyle = '#2b2430'
       c.fillStyle = '#fffdf9'
-      const x = 52 + 18 * p + 4 * Math.sin(p * 9), y = -112 - 46 * p
+      const { snore } = this.#sheet
+      const x = snore.x + 18 * p + 4 * Math.sin(p * 9), y = snore.y - 46 * p
       c.strokeText('z', x, y)
       c.fillText('z', x, y)
     }
