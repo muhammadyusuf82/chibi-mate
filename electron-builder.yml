@@ -1,0 +1,22 @@
+appId: app.mate.desktop
+productName: Mate
+directories: { output: dist, buildResources: build }
+files: [out/**, package.json]
+asarUnpack: ['**/node_modules/sherpa-onnx-*/**']
+extraResources:
+  - { from: resources, to: . }
+npmRebuild: false
+electronLanguages: [ru, en-US]
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  icon: build/icon.ico
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Mate-Setup-${version}.${ext}
+publish: null

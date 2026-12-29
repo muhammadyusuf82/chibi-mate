@@ -1,0 +1,37 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DEFAULT_SETTINGS, JsonStore, settingsSchema } from '../../src/main/store'
+
+const dir = () => mkdtempSync(join(tmpdir(), 'mate-store-'))
+const open = (path: string) => new JsonStore(path, settingsSchema, DEFAULT_SETTINGS)
+
+test('значения по умолчанию', () =>
+  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null }))
+test('сохраняет и читает заново', () => {
+  const path = join(dir(), 'nested', 's.json')
+  open(path).write({ ...DEFAULT_SETTINGS, quiet: true, model: 'claude-opus-5-6' })
+  expect(open(path).read()).toMatchObject({ quiet: true, model: 'claude-opus-5-6' })
+})
+test.each(['{oops', '{"model":"gpt"}', ''])('битый файл не теряется и не ломает запуск: %s', text => {
+  const d = dir(), path = join(d, 's.json')
+  writeFileSync(path, text)
+  expect(open(path).read()).toEqual(DEFAULT_SETTINGS)
+  expect(readFileSync(path + '.broken', 'utf8')).toBe(text)
+  expect(existsSync(path)).toBe(false)
+})
+test('после записи не остаётся временных файлов', () => {
+  const d = dir()
+  open(join(d, 's.json')).write(DEFAULT_SETTINGS)
+  expect(readdirSync(d)).toEqual(['s.json'])
+})
+
+test('файл занят другой программой: приложение не падает, следующая запись проходит', () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const path = join(dir(), 's.json')
+  mkdirSync(path) // nothing can be renamed over a folder
+  expect(() => open(path).write(DEFAULT_SETTINGS)).not.toThrow()
+  expect(open(path).read()).toEqual(DEFAULT_SETTINGS)
+  expect(log).toHaveBeenCalled()
+  log.mockRestore()
+})

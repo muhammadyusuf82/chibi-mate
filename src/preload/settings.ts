@@ -1,0 +1,18 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { SETTINGS_CH as CH } from '../shared/ipc'
+import type { SettingsBridge } from '../shared/settings'
+
+const bridge: SettingsBridge = {
+  get: () => ipcRenderer.invoke(CH.get),
+  set: change => ipcRenderer.invoke(CH.set, change),
+  saveKey: (provider, key) => ipcRenderer.invoke(CH.saveKey, provider, key),
+  clearKey: provider => ipcRenderer.invoke(CH.clearKey, provider),
+  retrySpeech: () => ipcRenderer.send(CH.retrySpeech),
+  openConsole: provider => ipcRenderer.send(CH.openConsole, provider),
+  onChange: cb => {
+    const listener = () => cb()
+    ipcRenderer.on(CH.changed, listener)
+    return () => ipcRenderer.off(CH.changed, listener)
+  }
+}
+contextBridge.exposeInMainWorld('settings', bridge)
