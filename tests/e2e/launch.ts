@@ -9,7 +9,7 @@ export const newProfile = () => mkdtempSync(join(tmpdir(), 'mate-e2e-'))
 export async function launch(profile = newProfile(), env: Record<string, string> = {}, flags: string[] = []) {
   // tests must not talk through the speakers
   const settings = join(profile, 'settings.json')
-  if (!existsSync(settings)) writeFileSync(settings, JSON.stringify({ ...DEFAULT_SETTINGS, quiet: true }))
+  if (!existsSync(settings) && !env.MATE_FIRST_RUN) writeFileSync(settings, JSON.stringify({ ...DEFAULT_SETTINGS, quiet: true }))
   const app = await _electron.launch({
     args: [...flags, '.'],
     env: { ...(process.env as Record<string, string>), MATE_TEST: '1', MATE_USER_DATA: profile, ...env }

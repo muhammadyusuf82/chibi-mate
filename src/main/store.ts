@@ -1,15 +1,17 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
+import type { Settings } from '../shared/settings'
 import { MODEL_IDS } from '../shared/types'
 
-export const settingsSchema = z.object({
+export type { Settings }
+
+export const settingsSchema: z.ZodType<Settings> & z.ZodObject = z.object({
   model: z.enum(MODEL_IDS),
   quiet: z.boolean(),
   dailyTokenLimit: z.number().int().min(0).max(100_000_000),
   micDeviceId: z.string().max(500).nullable()
 })
-export type Settings = z.infer<typeof settingsSchema>
 
 export const DEFAULT_SETTINGS: Settings = { model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null }
 

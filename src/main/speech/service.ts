@@ -1,8 +1,8 @@
+import type { SpeechState } from '../../shared/settings'
 import { ensureModel, isInstalled } from './model'
 import { spawnSpeechProcess } from './process'
 import { Recognizer } from './recognizer'
 
-export type SpeechState = { phase: 'download' | 'unpack'; done: number; total: number } | { phase: 'ready' } | { phase: 'failed' }
 
 /** The speech model on disk plus the process that uses it. */
 export class SpeechService {

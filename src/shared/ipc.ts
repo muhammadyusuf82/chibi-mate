@@ -8,3 +8,13 @@ export const CH = {
   menu: 'companion:menu',
   say: 'companion:say' // handled in test mode only
 } as const
+
+export const SETTINGS_CH = {
+  get: 'settings:get',
+  set: 'settings:set',
+  saveKey: 'settings:save-key',
+  clearKey: 'settings:clear-key',
+  retrySpeech: 'settings:retry-speech',
+  openConsole: 'settings:open-console',
+  changed: 'settings:changed'
+} as const
