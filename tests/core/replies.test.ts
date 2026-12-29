@@ -11,5 +11,5 @@ test('подставляет значения и не оставляет ско�
     for (const lang of ['ru', 'en'] as const)
       for (const level of ['joyful', 'neutral', 'offended'] as const)
         for (const r of [0, 0.5, 0.999])
-          expect(reply(key, lang, level, () => r, { time: '14:05', date: '1', duration: '5', name: 'X', model: 'Opus', count: '2' })).not.toMatch(/[{}]|undefined/)
+          expect(reply(key, lang, level, () => r, { time: '14:05', date: '1', duration: '5', name: 'X', model: 'Opus', models: 'A, B', others: 'C', provider: 'GPT', count: '2' })).not.toMatch(/[{}]|undefined/)
 })

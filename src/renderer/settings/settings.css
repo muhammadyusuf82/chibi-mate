@@ -33,3 +33,11 @@ input[type=radio], input[type=checkbox] { accent-color: var(--accent); width: 16
 .price { font-variant-numeric: tabular-nums; }
 .check { display: flex; align-items: center; gap: 9px; }
 progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.mind { border: 1px solid var(--line); border-radius: 12px; }
+.mind > summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; cursor: pointer; list-style: none; }
+.mind > summary::before { content: "›"; width: 10px; color: var(--muted); font-size: 18px; line-height: 1; }
+.mind[open] > summary::before { rotate: 90deg; }
+.mind > summary > :last-child { margin-left: auto; font-size: 13px; }
+.mind-name { font-weight: 650; }
+.mind > :not(summary) { margin: 0 12px 10px; }
+.mind fieldset { padding: 0; border: 0; }

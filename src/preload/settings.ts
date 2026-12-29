@@ -5,10 +5,10 @@ import type { SettingsBridge } from '../shared/settings'
 const bridge: SettingsBridge = {
   get: () => ipcRenderer.invoke(CH.get),
   set: change => ipcRenderer.invoke(CH.set, change),
-  saveKey: key => ipcRenderer.invoke(CH.saveKey, key),
-  clearKey: () => ipcRenderer.invoke(CH.clearKey),
+  saveKey: (provider, key) => ipcRenderer.invoke(CH.saveKey, provider, key),
+  clearKey: provider => ipcRenderer.invoke(CH.clearKey, provider),
   retrySpeech: () => ipcRenderer.send(CH.retrySpeech),
-  openConsole: () => ipcRenderer.send(CH.openConsole),
+  openConsole: provider => ipcRenderer.send(CH.openConsole, provider),
   onChange: cb => {
     const listener = () => cb()
     ipcRenderer.on(CH.changed, listener)

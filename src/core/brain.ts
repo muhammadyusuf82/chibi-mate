@@ -1,13 +1,16 @@
-import type { CharacterCue, Lang, ModelId, MoodLevel, Turn } from '../shared/types'
+import { cheapestOf, modelName, modelsOf, PROVIDER_NAMES, providerOf, PROVIDERS, type ModelId, type Provider } from '../shared/models'
+import type { CharacterCue, Lang, MoodLevel, Turn } from '../shared/types'
 import { isCacheable, type AnswerCache } from './answerCache'
 import { formatDuration } from './duration'
 import { isWhim, matchIntent, type Intent } from './intents'
 import { hear, moodLevel, pet, refuses, tire, type MoodState } from './mood'
 import { isOnlyCall, isOnlySocial, readPoliteness } from './politeness'
-import { MODEL_NAMES, reply, type ReplyKey } from './replies'
+import { reply, type ReplyKey } from './replies'
 import { detectLang, tokenize } from './text'
 
-export type AiFailure = 'no-key' | 'bad-key' | 'no-credit' | 'rate-limit' | 'offline' | 'refused' | 'daily-limit' | 'failed'
+export type AiFailure =
+  | 'no-key' | 'bad-key' | 'no-credit' | 'rate-limit' | 'quota' | 'no-model' | 'region'
+  | 'offline' | 'refused' | 'daily-limit' | 'failed'
 export type AiResult = { ok: true; text: string } | { ok: false; reason: AiFailure }
 
 export interface AiPort {
@@ -24,6 +27,7 @@ export interface ActionPort {
   openApp(name: string): Promise<'opened' | 'not-found'>
   getModel(): ModelId
   setModel(m: ModelId): void
+  hasKey(p: Provider): boolean
 }
 
 export type BrainEvent =
@@ -46,7 +50,7 @@ const HISTORY_TURNS = 12
 
 type Turnaround = { lang: Lang; level: MoodLevel; polite: boolean; current: () => boolean }
 
-/** Decides who answers: a built-in command, the cache, or Claude. */
+/** Decides who answers: a built-in command, the cache, or the chosen AI. */
 export class Brain {
   #d: BrainDeps
   #mood: MoodState
@@ -124,11 +128,14 @@ export class Brain {
         return
       }
       case 'switchModel':
-        if (!i.model) return this.#say('modelOptions', t, { model: MODEL_NAMES[actions.getModel()] })
-        actions.setModel(i.model)
-        return this.#say('modelSwitched', t, { model: MODEL_NAMES[i.model] })
+        if (!i.model) return this.#say('modelOptions', t, options(actions.getModel()))
+        return this.#switchTo(i.model, t)
+      case 'switchProvider': {
+        const model = actions.getModel()
+        return this.#switchTo(providerOf(model) === i.provider ? model : cheapestOf(i.provider), t)
+      }
       case 'whichModel':
-        return this.#say('whichModel', t, { model: MODEL_NAMES[actions.getModel()] })
+        return this.#say('whichModel', t, { model: modelName(actions.getModel()) })
       case 'dance':
         this.#mood = tire(this.#mood, now())
         this.#cue('dance')
@@ -145,6 +152,13 @@ export class Brain {
       default:
         return this.#say(i.kind, t)
     }
+  }
+
+  #switchTo(model: ModelId, t: Turnaround): void {
+    const { actions } = this.#d
+    const provider = providerOf(model)
+    actions.setModel(model)
+    this.#say(actions.hasKey(provider) ? 'modelSwitched' : 'modelNeedsKey', t, { model: modelName(model), provider: PROVIDER_NAMES[provider] })
   }
 
   async #think(text: string, t: Turnaround, signal: AbortSignal): Promise<void> {
@@ -167,9 +181,9 @@ export class Brain {
     }, signal)
     if (!t.current()) return
 
-    if (!result.ok) return this.#say(result.reason, t)
+    if (!result.ok) return this.#say(result.reason, t, { provider: PROVIDER_NAMES[providerOf(model)], model: modelName(model) })
     const answer = result.text.trim()
-    if (!answer) return this.#say('failed', t)
+    if (!answer) return this.#say('failed', t, { provider: PROVIDER_NAMES[providerOf(model)] })
     const good = t.level !== 'grumpy' && t.level !== 'offended'
     if (this.#history.length === 0 && good && isCacheable(text)) cache.put(text, answer, now(), model)
     this.#remember(text, answer)
@@ -187,5 +201,15 @@ export class Brain {
 
   #say(key: ReplyKey, t: Turnaround, vars: Record<string, string> = {}): void {
     this.#d.emit({ type: 'done', text: reply(key, t.lang, t.level, this.#d.random, vars), lang: t.lang, source: 'local' })
+  }
+}
+
+/** What there is to choose from: the models at hand, then the other AIs. */
+function options(current: ModelId): Record<string, string> {
+  const mine = providerOf(current)
+  return {
+    model: modelName(current),
+    models: modelsOf(mine).map(m => m.name).join(', '),
+    others: PROVIDERS.filter(p => p !== mine).map(p => PROVIDER_NAMES[p]).join(', ')
   }
 }

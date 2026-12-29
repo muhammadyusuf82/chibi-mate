@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Settings as Values, SettingsView, SpeechState } from '../../shared/settings'
-import type { ModelId } from '../../shared/types'
+import { modelName, modelsOf, PROVIDER_NAMES, providerOf, PROVIDERS, type ModelId, type Provider } from '../../shared/models'
 
-const MODELS: { id: ModelId; name: string; about: string; price: string; note?: string }[] = [
-  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', about: 'Быстрая и почти бесплатная. Хватает для разговоров.', price: '$0,10 / $0,50' },
-  { id: 'claude-sonnet-5-6', name: 'Sonnet 5.6', about: 'Умнее, для вопросов посложнее.', price: '$2 / $10' },
-  { id: 'claude-opus-5-6', name: 'Opus 5.6', about: 'Самая умная из трёх.', price: '$4 / $20', note: 'Для этой модели Anthropic хранит запросы 30 дней.' }
-]
+/** Dollars for a million tokens: question / answer. */
+const ABOUT: Record<ModelId, { about: string; price: string }> = {
+  'claude-haiku-5-5': { price: '$0,10 / $0,50', about: 'Быстрая и почти бесплатная. Хватает для разговоров.' },
+  'claude-sonnet-5-6': { price: '$2 / $10', about: 'Умнее, для вопросов посложнее.' },
+  'claude-opus-5-6': { price: '$4 / $20', about: 'Самая умная из трёх. Для этой модели Anthropic хранит запросы 30 дней.' },
+  'gpt-6-luna': { price: '$0,10 / $0,50', about: 'Быстрая и почти бесплатная. Хватает для разговоров.' },
+  'gpt-6.2-sol': { price: '$2 / $10', about: 'Умнее, для вопросов посложнее.' },
+  'gpt-6.3-astra': { price: '$8 / $40', about: 'Самая умная и самая дорогая.' },
+  'gemini-3.5-flash-lite': { price: '$0,30 / $2,50', about: 'Самая быстрая и дешёвая. Хватает для разговоров.' },
+  'gemini-helium': { price: '$1,50 / $7,50', about: 'Умнее, для вопросов посложнее.' },
+  'gemini-4-carbon': { price: '$4 / $20', about: 'Самая умная из трёх. Работает только с платным ключом.' }
+}
+const KEYS: Record<Provider, { placeholder: string; site: string; wrong: string; note?: string }> = {
+  claude: { placeholder: 'sk-ant-…', site: 'platform.claude.com', wrong: 'он начинается с sk-ant-' },
+  openai: { placeholder: 'sk-proj-…', site: 'platform.openai.com', wrong: 'он начинается с sk-proj- или sk-' },
+  gemini: {
+    placeholder: 'AQ.… или AIza…', site: 'aistudio.google.com', wrong: 'он длинный, без пробелов и не начинается с sk-',
+    note: 'У Google есть бесплатный ключ, но тогда он может использовать твои вопросы для улучшения своих продуктов.'
+  }
+}
 const number = new Intl.NumberFormat('ru-RU')
 
 export function Settings() {
@@ -39,19 +54,7 @@ export function Settings() {
         <p>Нажми на персонажа и держи, пока говоришь. Перетащить можно мышкой, меню открывает правая кнопка.</p>
       </header>
       <Speech state={view.speech} />
-      <Key saved={view.hasKey} onChange={refresh} />
-      <fieldset>
-        <legend>Модель Claude</legend>
-        <p className="hint">Цена за миллион токенов: вход / ответ. Можно сменить и голосом: «переключись на Опус».</p>
-        {MODELS.map(m => (
-          <label key={m.id} className="model">
-            <input type="radio" name="model" checked={view.model === m.id} onChange={() => void set({ model: m.id })} />
-            <span className="model-name">{m.name}</span>
-            <span className="price">{m.price}</span>
-            <span className="hint">{m.about} {m.note}</span>
-          </label>
-        ))}
-      </fieldset>
+      <Minds view={view} onModel={model => void set({ model })} onKey={refresh} />
       <Limit value={view.dailyTokenLimit} spent={view.tokensToday} onSave={dailyTokenLimit => void set({ dailyTokenLimit })} />
       <Section title="Звук">
         <Microphone value={view.micDeviceId} onChange={micDeviceId => void set({ micDeviceId })} />
@@ -89,48 +92,78 @@ function Speech({ state }: { state: SpeechState }) {
   )
 }
 
-const KEY_ERRORS = {
-  invalid: 'Это не похоже на ключ Claude: он начинается с sk-ant-.',
-  unavailable: 'Windows не смогла зашифровать ключ, поэтому он не сохранён.'
+function Minds({ view, onModel, onKey }: { view: SettingsView; onModel: (m: ModelId) => void; onKey: () => Promise<void> }) {
+  const current = providerOf(view.model)
+  const [open, setOpen] = useState<Provider | null>(current)
+  useEffect(() => setOpen(current), [current]) // switched by voice or by the first key
+  return (
+    <Section title="Кто отвечает на сложные вопросы">
+      <p className="hint">Без ключа работают время, таймер, программы и простые разговоры. Для остального хватит одного ключа, любого из трёх.</p>
+      {PROVIDERS.map(p => (
+        <details key={p} className="mind" open={open === p}>
+          <summary onClick={e => { e.preventDefault(); setOpen(open === p ? null : p) }}>
+            <span className="mind-name">{PROVIDER_NAMES[p]}</span>
+            {p === current && <span className="hint">сейчас {modelName(view.model)}</span>}
+            <span className={view.keys[p] ? 'ok' : 'hint'}>{view.keys[p] ? 'ключ есть' : 'нет ключа'}</span>
+          </summary>
+          <Key provider={p} saved={view.keys[p]} onChange={onKey} />
+          <fieldset>
+            <legend>Модель {PROVIDER_NAMES[p]}</legend>
+            <p className="hint">Цена за миллион токенов: вход / ответ. Можно сменить и голосом: «{SAY[p]}».</p>
+            {modelsOf(p).map(m => (
+              <label key={m.id} className="model">
+                <input type="radio" name="model" checked={view.model === m.id} onChange={() => onModel(m.id)} />
+                <span className="model-name">{m.name}</span>
+                <span className="price">{ABOUT[m.id].price}</span>
+                <span className="hint">{ABOUT[m.id].about}</span>
+              </label>
+            ))}
+          </fieldset>
+        </details>
+      ))}
+    </Section>
+  )
 }
+const SAY: Record<Provider, string> = { claude: 'переключись на Опус', openai: 'переключись на GPT', gemini: 'переключись на Джемини' }
 
-function Key({ saved, onChange }: { saved: boolean; onChange: () => Promise<void> }) {
+function Key({ provider, saved, onChange }: { provider: Provider; saved: boolean; onChange: () => Promise<void> }) {
   const [error, setError] = useState<string | null>(null)
+  const name = PROVIDER_NAMES[provider]
+  const { placeholder, site, wrong, note } = KEYS[provider]
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = e.currentTarget
-    const result = await window.settings.saveKey(String(new FormData(form).get('key')))
-    if (result !== 'saved') return setError(KEY_ERRORS[result])
+    const result = await window.settings.saveKey(provider, String(new FormData(form).get('key')))
+    if (result === 'invalid') return setError(`Это не похоже на ключ ${name}: ${wrong}.`)
+    if (result === 'unavailable') return setError('Windows не смогла зашифровать ключ, поэтому он не сохранён.')
     setError(null)
     form.reset()
     await onChange()
   }
   if (saved) {
     return (
-      <Section title="Ключ">
-        <div className="row">
-          <p className="ok">Ключ сохранён и зашифрован Windows</p>
-          <button type="button" onClick={() => void window.settings.clearKey().then(onChange)}>Удалить ключ</button>
-        </div>
-      </Section>
+      <div className="row">
+        <p className="ok">Ключ сохранён и зашифрован Windows</p>
+        <button type="button" onClick={() => void window.settings.clearKey(provider).then(onChange)}>Удалить ключ</button>
+      </div>
     )
   }
+  const id = `key-${provider}`
   return (
-    <Section title="Ключ">
+    <>
       <form onSubmit={submit}>
-        <label htmlFor="key">API-ключ Claude</label>
+        <label htmlFor={id}>API-ключ {name}</label>
         <div className="row">
-          <input id="key" name="key" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" aria-describedby="key-hint" />
+          <input id={id} name="key" type="password" autoComplete="off" spellCheck={false} placeholder={placeholder} aria-describedby={`${id}-hint`} />
           <button type="submit" className="primary">Сохранить</button>
         </div>
       </form>
       {error && <p role="alert">{error}</p>}
-      <p id="key-hint" className="hint">Без ключа работают время, таймер, программы и простые разговоры. Ключ нужен для сложных вопросов.</p>
-      <p className="hint">
-        <button type="button" className="link" onClick={() => window.settings.openConsole()}>Получить ключ на platform.claude.com</button>{' '}
-        API оплачивается отдельно, подписка Claude или ChatGPT не подходит.
+      <p id={`${id}-hint`} className="hint">
+        <button type="button" className="link" onClick={() => window.settings.openConsole(provider)}>Получить ключ на {site}</button>{' '}
+        API оплачивается отдельно, подписка на чат не подходит. {note}
       </p>
-    </Section>
+    </>
   )
 }
 

@@ -1,8 +1,4 @@
-import type { Lang, ModelId, MoodLevel } from '../shared/types'
-
-export const MODEL_NAMES: Record<ModelId, string> = {
-  'claude-haiku-5-5': 'Haiku 5.5', 'claude-sonnet-5-6': 'Sonnet 5.6', 'claude-opus-5-6': 'Opus 5.6'
-}
+import type { Lang, MoodLevel } from '../shared/types'
 
 type Tone = 'warm' | 'normal' | 'dry'
 type Variants = { normal: string[]; warm?: string[]; dry?: string[] }
@@ -49,8 +45,11 @@ export const REPLIES = {
     { normal: ['Теперь думаю на {model}.', 'Переключаюсь на {model}.', 'Готово, теперь {model}.'], dry: ['{model}. Доволен?', 'Ладно, {model}.', 'Теперь {model}.'] },
     { normal: ['Now thinking with {model}.', 'Switched to {model}.', 'Done, {model} it is.'], dry: ['{model}. Happy?', 'Fine, {model}.', '{model} now.'] }),
   modelOptions: entry(
-    { normal: ['Сейчас {model}. Есть Haiku, самая дешёвая, Sonnet и Opus, самая умная. На какую?', 'Выбирай: Haiku, Sonnet или Opus. Сейчас {model}.', 'Могу на Haiku, Sonnet или Opus, сейчас стоит {model}.'] },
-    { normal: ['Now it is {model}. There is Haiku, the cheapest, Sonnet, and Opus, the smartest. Which one?', 'Pick one: Haiku, Sonnet or Opus. Now it is {model}.', 'I can use Haiku, Sonnet or Opus. Right now it is {model}.'] }),
+    { normal: ['Сейчас {model}. Есть {models}. Ещё могу перейти на {others}. На что переключиться?', 'Выбирай: {models}. Или другой AI: {others}. Сейчас {model}.', 'Стоит {model}. Могу на {models}, а могу и на {others}.'] },
+    { normal: ['Now it is {model}. There is {models}. I can also move to {others}. Which one?', 'Pick one: {models}. Or another AI: {others}. Now it is {model}.', 'Right now it is {model}. I can use {models}, or {others}.'] }),
+  modelNeedsKey: entry(
+    { normal: ['Теперь {model}, но ключа {provider} ещё нет. Добавь его в настройках.', 'Переключаюсь на {model}. Для ответов нужен ключ {provider}, он вставляется в настройках.', 'Готово, {model}. Только без ключа {provider} думать не получится: правая кнопка, настройки.'] },
+    { normal: ['Now it is {model}, but there is no {provider} key yet. Add it in settings.', 'Switched to {model}. To answer I need a {provider} key, see settings.', 'Done, {model}. I still need a {provider} key, though: right click, settings.'] }),
   greet: entry(
     { normal: ['Привет!', 'Привет-привет.', 'О, привет!'], warm: ['Привет! Как же хорошо, что ты здесь!', 'Ура, привет!', 'Приветик! Чем займёмся?'], dry: ['Привет.', 'Ага, привет.', 'А, это ты.'] },
     { normal: ['Hi!', 'Hello there.', 'Oh, hi!'], warm: ["Hi! I'm so glad you're here!", 'Yay, hello!', 'Hey hey! What are we doing today?'], dry: ['Hi.', 'Yeah, hi.', "Oh. It's you."] }),
@@ -85,8 +84,8 @@ export const REPLIES = {
     { normal: ['Давай! Расскажи, чем занимаешься?', 'Я за. Что нового?', 'О чём поговорим?'], warm: ['Ура! Рассказывай всё по порядку!', 'Как раз хотелось поболтать! Как прошёл день?', 'С тобой всегда! О чём думаешь?'] },
     { normal: ["Sure! What are you working on?", "I'm in. What's new?", 'What shall we talk about?'], warm: ['Yay! Tell me everything!', 'I was hoping you would ask! How was your day?', "With you, always! What's on your mind?"] }),
   help: entry(
-    { normal: ['Скажу время, поставлю таймер, открою программу, станцую или пошучу. А на сложное отвечу с помощью Claude.', 'Умею таймеры, программы, танцы и шутки. Ещё можно спросить что угодно или сказать «переключись на Опус».', 'Попроси таймер, программу или шутку. Или просто задай вопрос.'] },
-    { normal: ['I tell the time, set timers, open programs, dance and joke. For hard questions I ask Claude.', 'Timers, programs, dances and jokes. You can also ask me anything, or say "switch to Opus".', 'Ask me for a timer, a program or a joke. Or just ask a question.'] }),
+    { normal: ['Скажу время, поставлю таймер, открою программу, станцую или пошучу. А на сложное отвечу с помощью AI.', 'Умею таймеры, программы, танцы и шутки. Ещё можно спросить что угодно или сказать «переключись на Опус».', 'Попроси таймер, программу или шутку. Или просто задай вопрос.'] },
+    { normal: ['I tell the time, set timers, open programs, dance and joke. For hard questions I ask an AI.', 'Timers, programs, dances and jokes. You can also ask me anything, or say "switch to Opus".', 'Ask me for a timer, a program or a joke. Or just ask a question.'] }),
   listening: entry(
     { normal: ['Да? Что сделать?', 'Слушаю.', 'Слушаю внимательно.'] },
     { normal: ['Yes? What can I do?', "I'm listening.", 'Go on.'] }),
@@ -115,17 +114,26 @@ export const REPLIES = {
     { normal: ['Слух отказал: возможно, не хватает памяти. Попробуй ещё раз.', 'Не получилось разобрать речь. Закрой что-нибудь тяжёлое и повтори.', 'Модель речи не запустилась. Повтори чуть позже.'] },
     { normal: ['My hearing failed, maybe the memory is full. Try again.', "I couldn't process the speech. Close something heavy and repeat.", 'The speech model did not start. Try again a bit later.'] }),
   'no-key': entry(
-    { normal: ['Тут нужен Claude. Добавь API-ключ в настройках.', 'Сложный вопрос. Вставь ключ Claude в настройках, и отвечу.', 'Для таких вопросов нужен ключ: правая кнопка, настройки.'] },
-    { normal: ['I need Claude for that. Add an API key in settings.', 'Tough one. Put a Claude key in settings and I will answer.', 'Questions like that need a key: right click, settings.'] }),
+    { normal: ['Тут нужен {provider}. Добавь API-ключ в настройках.', 'Сложный вопрос. Вставь ключ {provider} в настройках, и отвечу.', 'Для таких вопросов нужен ключ {provider}: правая кнопка, настройки.'] },
+    { normal: ['I need {provider} for that. Add an API key in settings.', 'Tough one. Put a {provider} key in settings and I will answer.', 'Questions like that need a {provider} key: right click, settings.'] }),
   'bad-key': entry(
-    { normal: ['Claude не принял ключ. Проверь его в настройках.', 'Ключ не подходит. Вставь его заново в настройках.', 'С ключом что-то не так, загляни в настройки.'] },
-    { normal: ['Claude rejected the key. Check it in settings.', "The key doesn't work. Paste it again in settings.", 'Something is wrong with the key, see settings.'] }),
+    { normal: ['{provider} не принимает ключ. Проверь его в настройках.', 'Ключ {provider} не подходит. Вставь его заново в настройках.', 'С ключом {provider} что-то не так, загляни в настройки.'] },
+    { normal: ['{provider} rejected the key. Check it in settings.', "The {provider} key doesn't work. Paste it again in settings.", 'Something is wrong with the {provider} key, see settings.'] }),
   'no-credit': entry(
-    { normal: ['На счёте Claude закончились деньги.', 'Claude просит пополнить баланс.', 'Баланс API пуст, пополни его на сайте Claude.'] },
-    { normal: ['The Claude account is out of credit.', 'Claude asks to top up the balance.', 'The API balance is empty, top it up on the Claude site.'] }),
+    { normal: ['На счёте {provider} закончились деньги.', '{provider} просит пополнить баланс.', 'Баланс {provider} пуст, пополни его на сайте.'] },
+    { normal: ['The {provider} account is out of credit.', '{provider} asks to top up the balance.', 'The {provider} balance is empty, top it up on the site.'] }),
   'rate-limit': entry(
-    { normal: ['Слишком много вопросов сразу. Подожди минутку.', 'Claude просит передышку. Попробуй чуть позже.', 'Не так быстро! Спроси ещё раз через минуту.'] },
-    { normal: ['Too many questions at once. Give it a minute.', 'Claude needs a breather. Try again shortly.', 'Not so fast! Ask again in a minute.'] }),
+    { normal: ['Слишком много вопросов сразу. Подожди минутку.', '{provider} просит передышку. Попробуй чуть позже.', 'Не так быстро! Спроси ещё раз через минуту.'] },
+    { normal: ['Too many questions at once. Give it a minute.', '{provider} needs a breather. Try again shortly.', 'Not so fast! Ask again in a minute.'] }),
+  quota: entry(
+    { normal: ['Дневная норма {provider} закончилась. Продолжим завтра или на другой модели.', 'На сегодня {provider} больше не отвечает: кончилась дневная норма ключа.', 'Ключ {provider} выбрал свою дневную норму. Можно сменить модель.'] },
+    { normal: ['The daily quota of {provider} is used up. Tomorrow, or with another model.', '{provider} is done for today: the key has reached its daily quota.', 'The {provider} key has spent its daily quota. Try another model.'] }),
+  'no-model': entry(
+    { normal: ['Модель {model} с этим ключом недоступна. Скажи «смени модель».', '{model} этому ключу не положена. Попробуй другую модель.', 'С этим ключом {model} не работает, выбери модель попроще.'] },
+    { normal: ['{model} is not available with this key. Say "change the model".', 'This key does not include {model}. Try another model.', '{model} does not work with this key, pick a simpler one.'] }),
+  region: entry(
+    { normal: ['{provider} не работает в этой стране.', '{provider} говорит, что эта страна не поддерживается.', 'Отсюда {provider} недоступен. Попробуй другой AI в настройках.'] },
+    { normal: ['{provider} does not work in this country.', '{provider} says this country is not supported.', '{provider} is not available from here. Try another AI in settings.'] }),
   offline: entry(
     { normal: ['Интернет пропал, не могу додумать.', 'Нет связи. Проверь интернет и спроси ещё раз.', 'Без интернета на это не отвечу.'] },
     { normal: ['The internet is gone, I lost my thought.', 'No connection. Check the internet and ask again.', "I can't answer that without the internet."] }),
@@ -136,8 +144,8 @@ export const REPLIES = {
     { normal: ['Дневной лимит токенов закончился. Его можно поднять в настройках.', 'На сегодня думать хватит: лимит. Он в настройках.', 'Лимит на день исчерпан, но таймеры и программы работают.'] },
     { normal: ["Today's token limit is used up. You can raise it in settings.", 'Enough thinking for today: the limit is reached. See settings.', 'The daily limit is spent, but timers and programs still work.'] }),
   failed: entry(
-    { normal: ['Мысль потерялась. Спроси ещё раз?', 'Claude не ответил. Попробуй ещё раз.', 'Что-то пошло не так, повтори вопрос.'] },
-    { normal: ['I lost my thought. Ask again?', 'Claude did not answer. Try again.', 'Something went wrong, please repeat.'] })
+    { normal: ['Мысль потерялась. Спроси ещё раз?', '{provider} не отвечает. Попробуй ещё раз.', 'Что-то пошло не так, повтори вопрос.'] },
+    { normal: ['I lost my thought. Ask again?', '{provider} did not answer. Try again.', 'Something went wrong, please repeat.'] })
 } satisfies Record<string, Entry>
 
 export type ReplyKey = keyof typeof REPLIES

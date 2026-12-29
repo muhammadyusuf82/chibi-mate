@@ -1,11 +1,11 @@
 import { AnswerCache } from '../../src/core/answerCache'
 import { Brain, type AiPort, type AiResult, type BrainEvent } from '../../src/core/brain'
 import { initialMood } from '../../src/core/mood'
-import type { ModelId } from '../../src/shared/types'
+import type { ModelId, Provider } from '../../src/shared/models'
 
 const T = new Date(2026, 11, 29, 14, 5).getTime()
 
-function setup(politeness = 20, answer: AiResult = { ok: true, text: 'Потому что так.' }) {
+function setup(politeness = 20, answer: AiResult = { ok: true, text: 'Потому что так.' }, keys: Provider[] = ['claude']) {
   let now = T
   let model: ModelId = 'claude-haiku-5-5'
   const events: BrainEvent[] = []
@@ -13,7 +13,8 @@ function setup(politeness = 20, answer: AiResult = { ok: true, text: 'Потом
   const actions = {
     startTimer: vi.fn(), cancelTimers: vi.fn(() => 0),
     openApp: vi.fn(async (n: string) => (n === 'калькулятор' ? 'opened' as const : 'not-found' as const)),
-    getModel: () => model, setModel: vi.fn((m: ModelId) => { model = m })
+    getModel: () => model, setModel: vi.fn((m: ModelId) => { model = m }),
+    hasKey: (p: Provider) => keys.includes(p)
   }
   const cache = new AnswerCache()
   const brain = new Brain({
@@ -87,8 +88,36 @@ test('смена модели без названия перечисляет в�
   const s = setup()
   await s.brain.hear('смени модель')
   expect(s.actions.setModel).not.toHaveBeenCalled()
-  for (const n of ['Haiku', 'Sonnet', 'Opus']) expect(s.done()[0]!.text).toContain(n)
+  for (const n of ['Haiku', 'Sonnet', 'Opus', 'GPT', 'Gemini']) expect(s.done()[0]!.text).toContain(n)
 })
+test('переход на другой AI берёт его самую дешёвую модель', async () => {
+  const s = setup(20, undefined, ['claude', 'gemini'])
+  await s.brain.hear('переключись на джемини')
+  expect(s.actions.setModel).toHaveBeenCalledWith('gemini-3.5-flash-lite')
+  expect(s.done()[0]!.text).toContain('Gemini Flash-Lite')
+  expect(s.done()[0]!.text).not.toMatch(/ключ/i)
+})
+test('переход на тот же AI не сбрасывает выбранную модель', async () => {
+  const s = setup()
+  await s.brain.hear('переключись на опус')
+  await s.brain.hear('переключись на клод')
+  expect(s.actions.getModel()).toBe('claude-opus-5-6')
+  expect(s.done()[1]!.text).toContain('Opus')
+})
+test('без ключа переключает, но сразу говорит, чего не хватает', async () => {
+  const s = setup()
+  await s.brain.hear('switch to GPT')
+  expect(s.actions.setModel).toHaveBeenCalledWith('gpt-6-luna')
+  expect(s.done()[0]!.text).toMatch(/GPT-6 Luna.*key/)
+})
+test.each([['no-key', /GPT.*ключ|ключ.*GPT/i], ['bad-key', /GPT/], ['region', /GPT/], ['quota', /GPT/], ['no-model', /GPT-6 Luna/]] as const)(
+  'об ошибке %s говорит, у какого AI она случилась', async (reason, want) => {
+    const s = setup(20, { ok: false, reason }, ['openai'])
+    s.actions.setModel('gpt-6-luna')
+    await s.brain.hear('почему небо голубое')
+    expect(s.done()[0]!.text).toMatch(want)
+    expect(s.done()[0]!.text).not.toMatch(/Claude/)
+  })
 test('оскорбление ранит и не тратит токены', async () => {
   const s = setup(20)
   await s.brain.hear('ты дурак')

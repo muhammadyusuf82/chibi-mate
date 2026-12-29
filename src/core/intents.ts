@@ -1,4 +1,4 @@
-import type { ModelId } from '../shared/types'
+import type { ModelId, Provider } from '../shared/models'
 import { isAboutTime, isNumber, isUnit, markDecimals, parseDuration } from './duration'
 import { isOnlySocial, readPoliteness, stripSocial } from './politeness'
 import { tokenize } from './text'
@@ -12,6 +12,7 @@ export type Intent =
   | { kind: 'timer'; ms: number }
   | { kind: 'openApp'; name: string }
   | { kind: 'switchModel'; model: ModelId | null }
+  | { kind: 'switchProvider'; provider: Provider }
 
 export const isWhim = (i: Intent) => i.kind === 'dance' || i.kind === 'joke' || i.kind === 'chat'
 
@@ -34,13 +35,28 @@ const SIMPLE: [Simple, RegExp][] = [
   ['whichModel', /^(какая( у тебя)?( сейчас)?( ai)? модель( сейчас| у тебя| стоит)?|(на )?какой модели ты( сейчас)?( работаешь)?|(what|which) model are you( using| running)?( now)?|whats your model)$/]
 ]
 
-const MODELS: [ModelId, RegExp][] = [
+/** With the spellings the speech recogniser really produces: "Джипяти", "клот", "Soul", "flashlight". */
+const PROVIDER_WORDS: [Provider, RegExp][] = [
+  ['openai', /\b(chat ?)?gpt[\dp]*\b|(?<!\S)(чат ?)?(гпт|жпт|джип[ия]т[иье]|джи пи ти)(?!\S)|\bopen ?ai\b/],
+  ['gemini', /\bgemini\b|(?<!\S)(дж|г)[еи]м[еи]н[иь](?!\S)/],
+  ['claude', /\b(claude|cloud)\b|(?<!\S)(клод|клот|клауд)а?(?!\S)/]
+]
+const MODEL_WORDS: [ModelId, RegExp][] = [
   ['claude-haiku-5-5', /^(хайку|хайко|хаику|haiku)$/],
   ['claude-sonnet-5-6', /^(сонн?ет|сонн?эт|sonn?et)$/],
   ['claude-opus-5-6', /^(опусе?|opus)$/]
 ]
+/** These names are ordinary words too, so they count only after "на", "to" or the name of the AI. */
+const COMMON_MODEL_WORDS: [ModelId, RegExp][] = [
+  ['gpt-6-luna', /^(лун[ау]|luna)$/],
+  ['gpt-6.2-sol', /^(соль?|sol|soul)$/],
+  ['gpt-6.3-astra', /^(астр[ауо]|astr[ao])$/],
+  ['gemini-3.5-flash-lite', /^((flash|фл[еэ]ш) ?(lite|light|лайт)?)$/],
+  ['gemini-helium', /^(гели[йя]|хелиум|helium)$/],
+  ['gemini-4-carbon', /^(карб[оа]н|carbon)$/]
+]
 const SWITCH = /^(?:переключись|переключи|переключиться|переключить|смени|сменить|поменяй|поменять|измени|включи|используй|перейди|switch|change|use|set)((?: \S+)*)$/
-const SWITCH_LINKS = new Set('мне свою твою себе модель модели ai на to the your model claude клод клауд клода'.split(' '))
+const SWITCH_LINKS = new Set('мне свою твою себе модель модели ai на to the your model'.split(' '))
 
 const TIMER = /^(?:(?:поставь|поставить|заведи|запусти|включи|засеки|установи|set|start)(?: мне| me)? )?(?:(?:a |the )?(?:таймер|timer)|(?:a )?timer)(?: (?:на|через|for))?(?: (.+))?$/
 const TIMER_ORDER = /^(?:поставь|поставить|заведи|запусти|включи|засеки|установи|напомни|set|start|remind) /
@@ -70,11 +86,16 @@ function match(said: string): Intent | null {
 }
 
 function matchModel(p: string): Intent | null {
-  const words = SWITCH.exec(p)?.[1]?.trim().split(' ')
-  if (!words) return null
-  const rest = words.filter(w => !SWITCH_LINKS.has(w) && !isNumber(w))
-  if (rest.length === 0) return words.some(w => /^(модел|model)/.test(w)) ? { kind: 'switchModel', model: null } : null
-  const model = rest.length === 1 ? MODELS.find(([, re]) => re.test(rest[0]!))?.[0] : undefined
+  let said = SWITCH.exec(p)?.[1]
+  if (!said) return null
+  let provider: Provider | undefined
+  for (const [id, re] of PROVIDER_WORDS) if (re.test(said)) { provider ??= id; said = said.replace(re, ' ') }
+  const words = said.trim().split(/\s+/)
+  const aboutModels = words.some(w => /^(модел|model)/.test(w))
+  const name = words.filter(w => w && !SWITCH_LINKS.has(w) && !isNumber(w)).join(' ')
+  if (!name) return provider ? { kind: 'switchProvider', provider } : aboutModels ? { kind: 'switchModel', model: null } : null
+  const known = provider || aboutModels || words.includes('на') || words.includes('to') ? [...MODEL_WORDS, ...COMMON_MODEL_WORDS] : MODEL_WORDS
+  const model = known.find(([, re]) => re.test(name))?.[0]
   return model ? { kind: 'switchModel', model } : null
 }
 

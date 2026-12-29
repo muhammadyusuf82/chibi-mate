@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import type { Settings } from '../shared/settings'
-import { MODEL_IDS } from '../shared/types'
+import { MODEL_IDS } from '../shared/models'
 
 export type { Settings }
 

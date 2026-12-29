@@ -3,18 +3,24 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { SETTINGS_CH as CH } from '../shared/ipc'
 import type { SettingsView } from '../shared/settings'
-import type { UsageMeter } from './claude'
+import { modelAfterKey, providerOf, PROVIDERS, type Provider } from '../shared/models'
+import type { UsageMeter } from './ai/usage'
 import { APP_ORIGIN } from './protocol'
 import type { KeyVault } from './secrets'
 import type { SpeechService } from './speech/service'
 import { settingsSchema, type Preferences } from './store'
 import { lockNavigation } from './window'
 
-/** The only page this window can open in the browser. */
-const CONSOLE_URL = 'https://platform.claude.com/settings/keys'
+/** The only pages this window can open in the browser. */
+const CONSOLES: Record<Provider, string> = {
+  claude: 'https://platform.claude.com/settings/keys',
+  openai: 'https://platform.openai.com/api-keys',
+  gemini: 'https://aistudio.google.com/apikey'
+}
+const provider = z.enum(PROVIDERS)
 const PROGRESS_MS = 250
 
-export interface SettingsDeps { prefs: Preferences; vault: KeyVault; usage: UsageMeter; speech: SpeechService; icon: string }
+export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; usage: UsageMeter; speech: SpeechService; icon: string }
 
 export class SettingsWindow {
   #d: SettingsDeps
@@ -26,16 +32,24 @@ export class SettingsWindow {
     const ours = (e: IpcMainEvent | IpcMainInvokeEvent) => {
       if (e.sender !== this.#win?.webContents) throw new Error('Not the settings window')
     }
-    const { prefs, vault, usage, speech } = d
+    const { prefs, vaults, usage, speech } = d
     ipcMain.handle(CH.get, (e): SettingsView => {
       ours(e)
-      return { ...prefs.get(), hasKey: vault.has(), tokensToday: usage.today(), speech: speech.state }
+      const keys = { claude: vaults.claude.has(), openai: vaults.openai.has(), gemini: vaults.gemini.has() }
+      return { ...prefs.get(), keys, tokensToday: usage.today(), speech: speech.state }
     })
     ipcMain.handle(CH.set, (e, change: unknown) => { ours(e); prefs.set(settingsSchema.partial().strict().parse(change)) })
-    ipcMain.handle(CH.saveKey, (e, key: unknown) => { ours(e); return vault.save(z.string().max(500).parse(key)) })
-    ipcMain.handle(CH.clearKey, e => { ours(e); vault.clear() })
+    ipcMain.handle(CH.saveKey, (e, to: unknown, key: unknown) => {
+      ours(e)
+      const p = provider.parse(to)
+      const result = vaults[p].save(z.string().max(500).parse(key))
+      const { model } = prefs.get()
+      if (result === 'saved') prefs.set({ model: modelAfterKey(model, p, vaults[providerOf(model)].has()) })
+      return result
+    })
+    ipcMain.handle(CH.clearKey, (e, of: unknown) => { ours(e); vaults[provider.parse(of)].clear() })
     ipcMain.on(CH.retrySpeech, e => { ours(e); void speech.prepare() })
-    ipcMain.on(CH.openConsole, e => { ours(e); void shell.openExternal(CONSOLE_URL) })
+    ipcMain.on(CH.openConsole, (e, of: unknown) => { ours(e); void shell.openExternal(CONSOLES[provider.parse(of)]) })
     prefs.onChange(() => this.#changed())
     speech.onChange(() => this.#changed())
   }

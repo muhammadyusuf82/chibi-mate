@@ -59,6 +59,49 @@ test('модель, лимит и тихий режим сохраняются, 
   await app.close()
 })
 
+test('ключ GPT: своё поле, свой файл, и первый ключ сразу включает GPT', async () => {
+  const { app, profile, settings } = await firstRun()
+  await settings.getByText('GPT', { exact: true }).click()
+  const field = settings.getByLabel('API-ключ GPT')
+  await field.fill(KEY) // a Claude key in the wrong field
+  await settings.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(settings.getByRole('alert')).toContainText('sk-proj-')
+
+  await field.fill('sk-proj-test_1234567890abcdef')
+  await settings.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(settings.getByText('Ключ сохранён')).toBeVisible()
+  await expect(settings.getByRole('radio', { name: /GPT-6 Luna/ })).toBeChecked()
+  expect(await settings.evaluate(() => window.settings.get())).toMatchObject({ model: 'gpt-6-luna', keys: { claude: false, openai: true, gemini: false } })
+  expect(readFileSync(join(profile, 'openai.key')).includes('sk-proj')).toBe(false)
+  expect(existsSync(join(profile, 'claude.key'))).toBe(false)
+  await app.close()
+})
+
+test('ключ Gemini не сбивает уже работающий Claude', async () => {
+  const { app, profile, settings } = await firstRun()
+  await settings.getByLabel('API-ключ Claude').fill(KEY)
+  await settings.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(settings.getByText('Ключ сохранён')).toBeVisible()
+  await settings.getByText('Gemini', { exact: true }).click()
+  await expect(settings.getByText('бесплатный ключ')).toBeVisible()
+  await settings.getByLabel('API-ключ Gemini').fill('AQ.test-1234567890abcdef')
+  await settings.getByRole('button', { name: 'Сохранить' }).click()
+  await expect.poll(() => existsSync(join(profile, 'gemini.key'))).toBe(true)
+  expect(await settings.evaluate(() => window.settings.get())).toMatchObject({ model: 'claude-haiku-5-5', keys: { claude: true, openai: false, gemini: true } })
+  await settings.getByRole('radio', { name: /Helium/ }).check()
+  await expect.poll(() => JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8')).model).toBe('gemini-helium')
+  await app.close()
+})
+
+test('переход на Gemini голосом открывает его в настройках', async () => {
+  const { app, companion, settings } = await firstRun()
+  await expect(companion.locator('canvas[data-ready]')).toBeAttached({ timeout: 15_000 })
+  await companion.evaluate(() => window.mate.say!('Переключись на Джимини.'))
+  await expect(settings.getByRole('radio', { name: /Flash-Lite/ })).toBeChecked()
+  await expect(companion.getByRole('status')).toContainText(/ключ/)
+  await app.close()
+})
+
 test('смена модели голосом видна в открытых настройках', async () => {
   const { app, companion, settings } = await firstRun()
   await expect(companion.locator('canvas[data-ready]')).toBeAttached({ timeout: 15_000 })
@@ -74,6 +117,7 @@ test('окно настроек не принимает чужие значен�
     return Promise.all(bad.map(b => window.settings.set(b as any).then(() => false, () => true)))
   })
   expect(refused).toEqual([true, true, true])
+  expect(await settings.evaluate(() => window.settings.saveKey('evil' as any, 'sk-ant-123456789').then(() => false, () => true))).toBe(true)
   expect(await settings.evaluate(() => 'mate' in window)).toBe(false)
   await app.close()
 })

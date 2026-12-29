@@ -55,4 +55,23 @@ test.each([
 test.each(['поставь таймер на 7 часов утра', 'таймер на 5-10 минут', 'поставь таймер на 5-10 минут', 'set a timer for 7 hours pm', 'поставь таймер на 5 минут 2 яйца'])(
   'неясное время переспрашивает: %s', s => expect(matchIntent(s)).toEqual({ kind: 'timerNeedsDuration' }))
 test.each(['сколько сейчас время', 'сколько время'])('время: %s', s => expect(matchIntent(s)).toEqual({ kind: 'time' }))
+// as the speech recogniser really writes them, see "Джипяти" and "Soul"
+test.each([
+  ['Переключись на Джимини.', 'gemini'], ['Переключись на Гимини.', 'gemini'], ['Switch to Gemini.', 'gemini'],
+  ['Переключись на Джипяти.', 'openai'], ['Переключись на чат Джипяти.', 'openai'], ['Переключись на ГПТ.', 'openai'],
+  ['Switch to ChatGPT.', 'openai'], ['switch to chat gpt', 'openai'], ['смени модель на джи пи ти', 'openai'],
+  ['Переключись на клот.', 'claude'], ['переключись на клод, пожалуйста', 'claude'], ['Switch to Claude.', 'claude']
+] as const)('сменить AI: %s', (s, provider) => expect(matchIntent(s)).toEqual({ kind: 'switchProvider', provider }))
+test.each([
+  ['Переключись на Луну.', 'gpt-6-luna'], ['Переключись на Джипите Луна.', 'gpt-6-luna'], ['switch to GPT-6 Luna', 'gpt-6-luna'],
+  ['Переключись на соль.', 'gpt-6.2-sol'], ['Switch to Soul.', 'gpt-6.2-sol'], ['переключись на GPT-6.2 Sol', 'gpt-6.2-sol'],
+  ['Переключись на Астро.', 'gpt-6.3-astra'], ['Переключись на Астру.', 'gpt-6.3-astra'],
+  ['Переключись на Флэш Лайт.', 'gemini-3.5-flash-lite'], ['Switch to flashlight.', 'gemini-3.5-flash-lite'], ['switch to Gemini 3.5 Flash-Lite', 'gemini-3.5-flash-lite'],
+  ['Переключись на гелий.', 'gemini-helium'], ['Переключись на Хелиум.', 'gemini-helium'],
+  ['Переключись на Карбан.', 'gemini-4-carbon'], ['Смени модель на джимини Карбон.', 'gemini-4-carbon']
+] as const)('сменить модель: %s', (s, model) => expect(matchIntent(s)).toEqual({ kind: 'switchModel', model }))
+test.each(['используй соль', 'смени астру', 'включи луну', 'переключись на джаз'])('обычные слова не меняют модель: %s', s =>
+  expect(matchIntent(s)).toBeNull())
+test('программа ChatGPT открывается, а не включается', () =>
+  expect(matchIntent('открой ChatGPT')).toEqual({ kind: 'openApp', name: 'chatgpt' }))
 test('номер версии не мешает сменить модель', () => expect(matchIntent('переключись на Haiku 5.5')).toEqual({ kind: 'switchModel', model: 'claude-haiku-5-5' }))

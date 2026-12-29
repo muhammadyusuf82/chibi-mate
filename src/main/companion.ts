@@ -16,6 +16,7 @@ import { rescue, stepMotion, type Motion } from './motion'
 import type { SpeechService } from './speech/service'
 import { JsonStore, type Preferences } from './store'
 import { Timers } from './timers'
+import type { Provider } from '../shared/models'
 import { COMPANION_SIZE, createCompanionWindow, setClickThrough, TEST_MODE } from './window'
 
 const moment = z.number().nullable()
@@ -34,6 +35,7 @@ export interface CompanionDeps {
   dataDir: string
   prefs: Preferences
   ai: AiPort
+  hasKey: (p: Provider) => boolean
   speech: SpeechService
   openMenu: (win: BrowserWindow) => void
 }
@@ -77,7 +79,8 @@ export class Companion {
         cancelTimers: () => this.#timers.cancelAll(),
         openApp: name => this.#openApp(name),
         getModel: () => d.prefs.get().model,
-        setModel: model => d.prefs.set({ model })
+        setModel: model => d.prefs.set({ model }),
+        hasKey: d.hasKey
       }
     })
 

@@ -1,13 +1,9 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { buildRequest, ClaudeAi, UsageMeter, usageSchema } from '../../src/main/claude'
-import { DEFAULT_SETTINGS, JsonStore } from '../../src/main/store'
-import type { ModelId, MoodLevel } from '../../src/shared/types'
+import { buildRequest } from '../../src/main/ai/claude'
+import type { ModelId } from '../../src/shared/models'
+import type { MoodLevel } from '../../src/shared/types'
+import { assistant, question, type Respond } from './assistantSetup'
 
 const KEY = 'sk-ant-secret-123456'
-const r = (mood: MoodLevel) => ({ text: 'Почему?', lang: 'ru' as const, mood, history: [] })
-const NOON = new Date(2026, 11, 29, 12).getTime()
 
 const sse = (events: object[]) => events.map(e => `event: ${(e as { type: string }).type}\ndata: ${JSON.stringify(e)}\n\n`).join('')
 const start = { type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 100, cache_read_input_tokens: 20, cache_creation_input_tokens: 5, output_tokens: 1 } } }
@@ -20,18 +16,9 @@ const ok = (events: object[]) => new Response(sse(events), { headers: { 'content
 const fail = (status: number, type: string) =>
   new Response(JSON.stringify({ type: 'error', error: { type, message: `nope ${KEY}` } }), { status, headers: { 'content-type': 'application/json', 'x-should-retry': 'false' } })
 
-function setup(respond: () => Response | Promise<Response>, o: { key?: string | null; model?: ModelId; limit?: number } = {}) {
-  let now = NOON
-  const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => respond())
-  const usage = new UsageMeter(new JsonStore(join(mkdtempSync(join(tmpdir(), 'mate-ai-')), 'u.json'), usageSchema, { day: '', tokens: 0 }), () => now)
-  const ai = new ClaudeAi({
-    getKey: () => (o.key === undefined ? KEY : o.key), usage, fetch: fetch as typeof globalThis.fetch,
-    getSettings: () => ({ ...DEFAULT_SETTINGS, model: o.model ?? 'claude-haiku-5-5', dailyTokenLimit: o.limit ?? 200_000 })
-  })
-  const seen: string[] = []
-  const ask = (signal = new AbortController().signal) => ai.ask(r('neutral'), d => seen.push(d), signal)
-  return { ask, fetch, usage, seen, nextDay: () => { now += 86_400_000 } }
-}
+const setup = (respond: Respond, o: { key?: string | null; model?: ModelId; limit?: number } = {}) =>
+  assistant(respond, { key: KEY, model: 'claude-haiku-5-5', ...o })
+const r = (mood: MoodLevel) => question({ mood })
 
 test('запрос Opus', () => {
   const q = buildRequest({ text: 'Почему?', lang: 'ru', mood: 'offended', history: [{ role: 'user', text: 'a' }, { role: 'assistant', text: 'b' }] }, 'claude-opus-5-6')
