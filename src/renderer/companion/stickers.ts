@@ -72,5 +72,17 @@ export const SHEETS: Record<Character, Sheet> = {
       snack: 'doze', sleep: 'doze'
     },
     snore: { x: 58, y: -120 }
+  },
+  green: { // six pictures: four stickers, and two of them once more without their "!" and "?"
+    files: ['guard', 'alert', 'flame', 'hood', 'cosy', 'flask'],
+    picture: {
+      calm: 'guard', angry: 'guard',
+      shock: 'alert', cry: 'alert', pout: 'alert', tears: 'alert',
+      question: 'hood',
+      search: 'flask', teach: 'flask',
+      wave: 'flame', like: 'flame', done: 'flame', love: 'flame', party: 'flame', sing: 'flame',
+      snack: 'cosy', sleep: 'cosy'
+    },
+    snore: { x: 56, y: -118 }
   }
 }

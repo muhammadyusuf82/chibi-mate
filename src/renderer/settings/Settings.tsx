@@ -3,7 +3,7 @@ import type { Settings as Values, SettingsView, SpeechState } from '../../shared
 import { modelName, modelsOf, PROVIDER_NAMES, providerOf, PROVIDERS, type ModelId, type Provider } from '../../shared/models'
 import type { Character } from '../../shared/settings'
 
-const CHARACTER_NAMES: Record<Character, string> = { hat: '2D: в шляпе', horns: '2D: с рожками' }
+const CHARACTER_NAMES: Record<Character, string> = { hat: '2D: в шляпе', horns: '2D: с рожками', green: '2D: с зелёными волосами' }
 
 /** Dollars for a million tokens: question / answer. */
 const ABOUT: Record<ModelId, { about: string; price: string }> = {

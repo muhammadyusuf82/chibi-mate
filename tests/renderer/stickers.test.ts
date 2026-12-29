@@ -39,6 +39,10 @@ test.each([
   ['calm', 'guard'], ['angry', 'guard'], ['question', 'question'], ['search', 'dots'], ['shock', 'dots'], ['cry', 'dots'], ['pout', 'dots'],
   ['wave', 'victory'], ['love', 'victory'], ['teach', 'victory'], ['done', 'victory'], ['snack', 'doze'], ['sleep', 'doze']
 ] as const)('с рожками: %s → %s', (feeling, file) => expect(SHEETS.horns.picture[feeling]).toBe(file))
+test.each([
+  ['calm', 'guard'], ['angry', 'guard'], ['shock', 'alert'], ['cry', 'alert'], ['pout', 'alert'], ['tears', 'alert'], ['question', 'hood'],
+  ['wave', 'flame'], ['love', 'flame'], ['sing', 'flame'], ['search', 'flask'], ['teach', 'flask'], ['snack', 'cosy'], ['sleep', 'cosy']
+] as const)('с зелёными волосами: %s → %s', (feeling, file) => expect(SHEETS.green.picture[feeling]).toBe(file))
 test.each(CHARACTERS)('%s: картинки лежат на месте (если они вообще есть)', c => {
   if (!existsSync(`resources/stickers/${c}`)) return
   expect(SHEETS[c].files.filter(f => !existsSync(`resources/stickers/${c}/${f}.webp`))).toEqual([])

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { DEFAULT_SETTINGS } from '../../src/main/store'
 import { launch, newProfile, pageNamed, snapshot } from './launch'
 
-test.skip(!existsSync('resources/stickers/hat/calm.webp') || !existsSync('resources/stickers/horns/guard.webp'), 'нужны картинки в resources/stickers')
+test.skip(!existsSync('resources/stickers/hat/calm.webp') || !existsSync('resources/stickers/horns/guard.webp') || !existsSync('resources/stickers/green/guard.webp'), 'нужны картинки в resources/stickers')
 
 async function flat(character = 'hat') {
   const profile = newProfile()
@@ -97,3 +97,23 @@ test('второй персонаж выбирается в настройках
   await horns.app.close()
 })
 
+
+test('третий персонаж выбирается в настройках и меняет картинки по разговору', async () => {
+  const first = await launch(newProfile(), { MATE_FIRST_RUN: '1' })
+  const settings = await pageNamed(first.app, 'settings')
+  await settings.getByRole('radio', { name: '2D: с зелёными волосами' }).check()
+  await expect.poll(() => first.companion.url()).toContain('who=green')
+  await first.app.close()
+
+  const green = await flat('green')
+  const pictured = (file: string) => expect(green.companion.locator('canvas')).toHaveAttribute('data-picture', file, { timeout: 9000 })
+  await pictured('guard')
+  await green.companion.screenshot({ path: 'test-results/green-guard.png' })
+  for (const [text, sticker, file] of [['привет', 'wave', 'flame'], ['ты дурак', 'cry', 'alert'], ['спи', 'sleep', 'cosy']] as const) {
+    await say(green.companion, text)
+    await shows(green.companion, sticker)
+    await pictured(file)
+  }
+  await green.companion.screenshot({ path: 'test-results/green-sleep.png' })
+  await green.app.close()
+})

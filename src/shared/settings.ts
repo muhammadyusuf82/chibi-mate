@@ -4,7 +4,7 @@ export const LOOKS = ['2d', '3d'] as const
 export type Look = (typeof LOOKS)[number]
 
 /** The flat characters; each has its own folder in resources/stickers. */
-export const CHARACTERS = ['hat', 'horns'] as const
+export const CHARACTERS = ['hat', 'horns', 'green'] as const
 export type Character = (typeof CHARACTERS)[number]
 
 export interface Settings {
