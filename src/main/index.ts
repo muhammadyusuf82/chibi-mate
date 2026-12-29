@@ -1,18 +1,59 @@
-import { app } from 'electron'
+import { app, safeStorage, session } from 'electron'
 import { join } from 'node:path'
-import { registerScheme, serveApp } from './protocol'
-import { createCompanionWindow } from './window'
+import type { AiPort } from '../core/brain'
+import { ClaudeAi, UsageMeter, usageSchema } from './claude'
+import { Companion } from './companion'
+import { buildMenu, createTray, type MenuDeps } from './menu'
+import { APP_ORIGIN, registerScheme, serveApp } from './protocol'
+import { KeyVault } from './secrets'
+import { SpeechService } from './speech/service'
+import { DEFAULT_SETTINGS, JsonStore, Preferences, settingsSchema } from './store'
+import { TEST_MODE } from './window'
 
 if (!app.isPackaged && process.env.MATE_USER_DATA) app.setPath('userData', process.env.MATE_USER_DATA)
 
 registerScheme()
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit()
-} else {
-  void app.whenReady().then(() => {
-    serveApp(join(__dirname, '../renderer'), app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'))
-    createCompanionWindow()
-  })
+if (!app.requestSingleInstanceLock()) app.quit()
+else void app.whenReady().then(start)
+
+function start(): void {
+  const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
+  const dataDir = app.getPath('userData')
+  serveApp(join(__dirname, '../renderer'), resources)
+
+  const prefs = new Preferences(new JsonStore(join(dataDir, 'settings.json'), settingsSchema, DEFAULT_SETTINGS))
+  const vault = new KeyVault(join(dataDir, 'claude.key'), safeStorage)
+  const usage = new UsageMeter(new JsonStore(join(dataDir, 'usage.json'), usageSchema, { day: '', tokens: 0 }), Date.now)
+  const speech = new SpeechService((!app.isPackaged && process.env.MATE_SPEECH_MODEL) || join(dataDir, 'speech'))
+  const ai: AiPort = TEST_MODE ? cannedAi : new ClaudeAi({ getKey: () => vault.load(), getSettings: () => prefs.get(), usage })
+
+  const menu: MenuDeps = { companion: () => companion, prefs, openSettings: () => {}, quit: () => app.quit() }
+  const companion = new Companion({ dataDir, prefs, ai, speech, openMenu: win => buildMenu(menu).popup({ window: win }) })
+  allowOnlyMicrophone(companion)
+  const tray = createTray(join(resources, 'tray.png'), menu)
+
+  if (!TEST_MODE) void speech.prepare()
+  app.on('second-instance', () => companion.setVisible(true))
   app.on('window-all-closed', () => app.quit())
+  app.on('will-quit', () => { speech.dispose(); tray.destroy() })
+}
+
+/** The companion may listen; nobody may do anything else. */
+function allowOnlyMicrophone(companion: Companion): void {
+  session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => {
+    const { mediaTypes = [] } = details as { mediaTypes?: string[] }
+    done(wc === companion.window.webContents && permission === 'media' && mediaTypes.length === 1 && mediaTypes[0] === 'audio')
+  })
+  session.defaultSession.setPermissionCheckHandler((_, permission, origin, details) =>
+    permission === 'media' && details.mediaType !== 'video' && origin.startsWith(APP_ORIGIN))
+}
+
+/** Test mode: no network and no key; repeats what it heard. */
+const cannedAi: AiPort = {
+  async ask(r, onText) {
+    const text = process.env.MATE_TEST_AI ?? `Тестовый ответ: ${r.text}`
+    onText(text)
+    return { ok: true, text }
+  }
 }

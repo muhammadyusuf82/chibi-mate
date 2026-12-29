@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process'
 import { readdir } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { tokenize } from '../core/text'
 
 export interface AppEntry { name: string; path: string }
@@ -22,6 +24,28 @@ export async function scanStartMenu(dirs: string[]): Promise<AppEntry[]> {
       .map(f => ({ name: basename(f.name, extname(f.name)), path: join(f.parentPath, f.name) }))
   }))
   return lists.flat()
+}
+
+/** Calculator, Notepad and other Store programs have no shortcut files; Windows lists them only through this command. */
+export async function scanStoreApps(): Promise<AppEntry[]> {
+  const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const script = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Where-Object AppID -like "*!*" | Select-Object Name,AppID | ConvertTo-Json -Compress'
+  try {
+    const { stdout } = await promisify(execFile)(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 15_000 })
+    return parseStoreApps(stdout)
+  } catch {
+    return []
+  }
+}
+
+export function parseStoreApps(json: string): AppEntry[] {
+  let list: unknown
+  try { list = JSON.parse(json) } catch { return [] }
+  return [list].flat().flatMap(item => {
+    const { Name, AppID } = (item ?? {}) as { Name?: unknown; AppID?: unknown }
+    return typeof Name === 'string' && typeof AppID === 'string' && /^[\w.-]+![\w.-]+$/.test(AppID)
+      ? [{ name: Name, path: `shell:AppsFolder\\${AppID}` }] : []
+  })
 }
 
 /** Finds an installed program by its spoken name. Only entries of `apps` can ever be returned. */

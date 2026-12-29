@@ -13,6 +13,9 @@ test.each<[string, Intent | null]>([
   ['set a timer for half an hour', { kind: 'timer', ms: 1_800_000 }],
   ['таймер на двадцать пять секунд', { kind: 'timer', ms: 25_000 }],
   ['поставь таймер', { kind: 'timerNeedsDuration' }],
+  ['Поставь таймер на 5 минут, пожа.', { kind: 'timer', ms: 300_000 }],
+  ['поставь таймер на 10 минут, чтобы не забыть чай', { kind: 'timer', ms: 600_000 }],
+  ['set a timer for 1 hour 20 minutes for the pie', { kind: 'timer', ms: 4_800_000 }],
   ['таймер на 0 минут', { kind: 'timerNeedsDuration' }],
   ['таймер на 30 часов', { kind: 'timerNeedsDuration' }],
   ['отмени таймер', { kind: 'cancelTimer' }],
@@ -38,4 +41,9 @@ test('отказаться можно только от прихотей', () =>
   expect((['dance', 'joke', 'chat'] as const).map(kind => isWhim({ kind }))).toEqual([true, true, true])
   expect(isWhim({ kind: 'timer', ms: 1 })).toBe(false)
   expect(isWhim({ kind: 'switchModel', model: null })).toBe(false)
+})
+
+test('вопрос о таймере остаётся вопросом', () => {
+  expect(matchIntent('таймер на 5 минут как сделать на ардуино')).toBeNull()
+  expect(matchIntent('поставь таймер на ютубе')).toBeNull()
 })

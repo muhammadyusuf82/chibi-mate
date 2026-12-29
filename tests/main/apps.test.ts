@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { findApp, scanStartMenu } from '../../src/main/apps'
+import { findApp, parseStoreApps, scanStartMenu, scanStoreApps } from '../../src/main/apps'
 
 const apps = ['Google Chrome', 'Visual Studio Code', 'Visual Studio 2026', 'Telegram', 'Uninstall Telegram', 'Калькулятор', 'Удалить Steam']
   .map(name => ({ name, path: name }))
@@ -23,3 +23,15 @@ test('читает ярлыки из вложенных папок и пропу
   expect(found.map(a => a.name).sort()).toEqual(['One', 'Два'])
   expect(found.find(a => a.name === 'Два')!.path).toBe(join(dir, 'Папка', 'Два.lnk'))
 })
+
+test('список приложений Магазина разбирается, чужие строки отброшены', () => {
+  const ok = { name: 'Calculator', path: 'shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' }
+  const item = { Name: 'Calculator', AppID: 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' }
+  expect(parseStoreApps(JSON.stringify([item, { Name: 'x', AppID: 'C:\\evil.exe" /c' }, { Name: 5 }]))).toEqual([ok])
+  expect(parseStoreApps(JSON.stringify(item)), 'одна запись приходит без массива').toEqual([ok])
+  expect(parseStoreApps('')).toEqual([])
+  expect(parseStoreApps('oops')).toEqual([])
+})
+test('калькулятор есть в Windows', async () => {
+  expect(findApp('калькулятор', await scanStoreApps())?.path).toMatch(/^shell:AppsFolder\\Microsoft\.WindowsCalculator/)
+}, 20_000)

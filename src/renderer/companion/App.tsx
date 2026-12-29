@@ -1,13 +1,18 @@
-import { useEffect, useRef } from 'react'
-import { CharacterScene } from './scene'
+import { useEffect, useRef, useState } from 'react'
+import { Bubble } from './Bubble'
+import { Stage } from './stage'
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const [bubble, setBubble] = useState<string | null>(null)
   useEffect(() => {
-    const scene = new CharacterScene(canvas.current!)
-    if (window.mate.test) Object.assign(window, { __mateScene: scene })
-    void scene.load('/character/default.vrm')
-    return () => scene.dispose()
+    const stage = new Stage(canvas.current!, setBubble)
+    return () => stage.dispose()
   }, [])
-  return <canvas ref={canvas} />
+  return (
+    <>
+      <canvas ref={canvas} />
+      {bubble !== null && <Bubble text={bubble} />}
+    </>
+  )
 }

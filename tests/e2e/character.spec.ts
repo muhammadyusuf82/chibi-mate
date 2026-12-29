@@ -32,10 +32,23 @@ test('снимки всех поз', async () => {
   mkdirSync('test-results/cues', { recursive: true })
   const { app, companion } = await launch()
   await expect(companion.locator('canvas[data-ready]')).toBeAttached({ timeout: 15_000 })
+  await companion.evaluate(() => (window as any).__mateFreeze()) // the poses are ours now
   for (const cue of CUES) {
     await companion.evaluate(c => (window as any).__mateScene.setCue(c), cue)
     await companion.waitForTimeout(700)
     await companion.screenshot({ path: `test-results/cues/${cue}.png` })
   }
   await app.close()
+})
+
+test('первое наведение мыши не подвешивает персонажа', async () => {
+  const { app, companion } = await launch()
+  await expect(companion.locator('canvas[data-ready]')).toBeAttached({ timeout: 15_000 })
+  const { zone, ms } = await companion.evaluate(() => {
+    const t = performance.now()
+    return { zone: (window as any).__mateScene.hit(160, 270), ms: performance.now() - t }
+  })
+  await app.close()
+  expect(zone).toBe('body')
+  expect(ms).toBeLessThan(200)
 })

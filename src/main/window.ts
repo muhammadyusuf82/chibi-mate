@@ -34,6 +34,7 @@ export function createCompanionWindow(): BrowserWindow {
       sandbox: true,
       nodeIntegration: false,
       backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required', // timers speak up without a click
       additionalArguments: TEST_MODE ? ['--mate-test'] : []
     }
   })

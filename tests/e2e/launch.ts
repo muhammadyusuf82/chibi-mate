@@ -1,13 +1,17 @@
 import { _electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DEFAULT_SETTINGS } from '../../src/main/store'
 
 export const newProfile = () => mkdtempSync(join(tmpdir(), 'mate-e2e-'))
 
-export async function launch(profile = newProfile(), env: Record<string, string> = {}) {
+export async function launch(profile = newProfile(), env: Record<string, string> = {}, flags: string[] = []) {
+  // tests must not talk through the speakers
+  const settings = join(profile, 'settings.json')
+  if (!existsSync(settings)) writeFileSync(settings, JSON.stringify({ ...DEFAULT_SETTINGS, quiet: true }))
   const app = await _electron.launch({
-    args: ['.'],
+    args: [...flags, '.'],
     env: { ...(process.env as Record<string, string>), MATE_TEST: '1', MATE_USER_DATA: profile, ...env }
   })
   return { app, companion: await pageNamed(app, 'companion') }

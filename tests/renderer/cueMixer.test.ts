@@ -34,3 +34,10 @@ test('слушает, пока держат кнопку, и прекращае�
   m.stop()
   expect(m.current(20_001)).toBe('idle')
 })
+test('ответ получен: больше не слушает и не думает, но жест доигрывает', () => {
+  const m = new CueMixer()
+  m.play('listen', 0); m.settle()
+  expect(m.current(1)).toBe('idle')
+  m.play('hurt', 0); m.settle()
+  expect(m.current(1)).toBe('hurt')
+})

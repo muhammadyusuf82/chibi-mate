@@ -85,6 +85,7 @@ export class CharacterScene {
 
     // The first frame compiles the shaders and takes long; "ready" means it is on screen.
     this.#renderer.render(this.#scene, this.#camera)
+    this.hit(0, 0) // drawing off screen needs shaders of its own; without this the first touch would freeze
     this.#last = performance.now()
     this.#frame = requestAnimationFrame(now => {
       this.#tick(now)

@@ -48,3 +48,28 @@ export class JsonStore<T> {
     renameSync(tmp, this.#path)
   }
 }
+
+/** The user's settings: one copy for the menu, the voice commands and the settings window. */
+export class Preferences {
+  #store: JsonStore<Settings>
+  #value: Settings
+  #listeners = new Set<(s: Settings) => void>()
+
+  constructor(store: JsonStore<Settings>) {
+    this.#store = store
+    this.#value = store.read()
+  }
+
+  get(): Settings { return this.#value }
+
+  set(change: Partial<Settings>): void {
+    this.#value = settingsSchema.parse({ ...this.#value, ...change })
+    this.#store.write(this.#value)
+    for (const f of this.#listeners) f(this.#value)
+  }
+
+  onChange(f: (s: Settings) => void): () => void {
+    this.#listeners.add(f)
+    return () => this.#listeners.delete(f)
+  }
+}

@@ -43,6 +43,7 @@ const SWITCH = /^(?:переключись|переключи|переключи
 const SWITCH_LINKS = new Set('мне свою твою себе модель модели ai на to the your model claude клод клауд клода'.split(' '))
 
 const TIMER = /^(?:(?:поставь|поставить|заведи|запусти|включи|засеки|установи|set|start)(?: мне| me)? )?(?:(?:a |the )?(?:таймер|timer)|(?:a )?timer)(?: (?:на|через|for))?(?: (.+))?$/
+const TIMER_ORDER = /^(?:поставь|поставить|заведи|запусти|включи|засеки|установи|set|start) /
 const REMIND = /^(?:засеки|напомни(?: мне)? через|remind me in|(?=\S+ (?:minute|second|hour) timer))(?: (.+?))?(?: timer)?$/
 const OPEN = /^(?:открой|открыть|запусти|запустить|open|launch|start|run)(?: мне| the)? (.+)$/
 const MODAL = /^(?:(?:ты )?(?:можешь|сможешь|не мог бы|мог бы|не могла бы|могла бы)(?: ты)?|(?:can|could|would|will) you) /
@@ -81,7 +82,9 @@ function matchTimer(p: string): Intent | null {
   if (!m) return null
   const tokens = m[1]?.split(' ') ?? []
   if (tokens.length === 0) return { kind: 'timerNeedsDuration' }
-  const ms = parseDuration(tokens)
+  let ms = parseDuration(tokens)
+  // after a clear order the rest may be cut off or beside the point: "поставь таймер на 5 минут, пожа"
+  if (TIMER_ORDER.test(p)) for (let n = tokens.length - 1; ms === null && n > 0; n--) ms = parseDuration(tokens.slice(0, n))
   if (ms === null) return tokens.every(isNumber) ? { kind: 'timerNeedsDuration' } : null
   return ms >= 1000 && ms <= MAX_TIMER ? { kind: 'timer', ms } : { kind: 'timerNeedsDuration' }
 }

@@ -12,7 +12,11 @@ export class CueMixer {
   setBase(cue: CharacterCue): void { this.#base = cue }
   setTalking(on: boolean): void {
     this.#talking = on
-    if (this.#gesture?.cue === 'talk' || this.#gesture?.cue === 'think') this.#gesture = null
+    this.settle()
+  }
+  /** Listening, thinking and talking are over; a gesture with its own length plays on. */
+  settle(): void {
+    if (this.#gesture?.until === Infinity) this.#gesture = null
   }
   play(cue: CharacterCue, now: number): void {
     this.#gesture = { cue, until: now + (DURATION[cue] ?? Infinity) }
