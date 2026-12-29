@@ -1,7 +1,8 @@
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { APP_ORIGIN } from './protocol'
 
+export const TEST_MODE = !app.isPackaged && process.env.MATE_TEST === '1'
 export const COMPANION_SIZE = { width: 320, height: 360 }
 
 /** No page of ours ever navigates or opens windows; links go through the main process. */
@@ -32,7 +33,8 @@ export function createCompanionWindow(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      backgroundThrottling: false
+      backgroundThrottling: false,
+      additionalArguments: TEST_MODE ? ['--mate-test'] : []
     }
   })
   win.setAlwaysOnTop(true, 'screen-saver')
