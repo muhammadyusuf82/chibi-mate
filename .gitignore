@@ -1,0 +1,12 @@
+node_modules/
+out/
+dist/
+test-results/
+playwright-report/
+.env*
+*.log
+.superpowers/
+# third-party skills, some without a licence
+.claude/skills/
+# downloaded speech model
+models/
