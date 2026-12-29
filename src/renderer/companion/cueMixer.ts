@@ -1,3 +1,4 @@
+import type { ReplyKey } from '../../core/replies'
 import type { CharacterCue } from '../../shared/types'
 
 /** How long a gesture lasts. Those not listed last until something replaces them. */
@@ -8,6 +9,8 @@ export class CueMixer {
   #base: CharacterCue = 'idle'
   #gesture: { cue: CharacterCue; until: number } | null = null
   #talking = false
+  /** The ready-made answer in the bubble, if any. */
+  reply: ReplyKey | null = null
 
   setBase(cue: CharacterCue): void { this.#base = cue }
   setTalking(on: boolean): void {
@@ -21,6 +24,7 @@ export class CueMixer {
   play(cue: CharacterCue, now: number): void {
     this.#gesture = { cue, until: now + (DURATION[cue] ?? Infinity) }
   }
+  react(key: ReplyKey | null): void { this.reply = key }
   stop(): void { this.#gesture = null }
 
   current(now: number): CharacterCue {

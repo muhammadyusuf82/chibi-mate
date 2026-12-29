@@ -118,6 +118,12 @@ test.each([['no-key', /GPT.*ключ|ключ.*GPT/i], ['bad-key', /GPT/], ['reg
     expect(s.done()[0]!.text).toMatch(want)
     expect(s.done()[0]!.text).not.toMatch(/Claude/)
   })
+test('ответ говорит, что это было: по этому выбирается стикер', async () => {
+  const s = setup()
+  await s.brain.hear('таймер на 5 минут')
+  await s.brain.hear('почему небо голубое')
+  expect(s.done().map(e => e.key)).toEqual(['timer', undefined])
+})
 test('оскорбление ранит и не тратит токены', async () => {
   const s = setup(20)
   await s.brain.hear('ты дурак')

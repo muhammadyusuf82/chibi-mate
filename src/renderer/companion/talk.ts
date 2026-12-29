@@ -1,3 +1,4 @@
+import type { ReplyKey } from '../../core/replies'
 import type { CompanionEvent } from '../../shared/bridge'
 import type { CharacterCue, Lang } from '../../shared/types'
 
@@ -10,7 +11,7 @@ export interface TalkVoice {
   drop(): void
   stop(): void
 }
-export interface TalkBody { play(cue: CharacterCue, now: number): void; settle(): void; stop(): void }
+export interface TalkBody { play(cue: CharacterCue, now: number): void; settle(): void; react(key: ReplyKey | null): void; stop(): void }
 
 const bubbleTime = (text: string) => Math.max(4000, 60 * text.length)
 
@@ -75,7 +76,7 @@ export class Talk {
   #onAnswer(e: Extract<CompanionEvent, { type: 'cue' | 'text' | 'done' }>, now: number): void {
     if (e.type === 'cue') return this.#body.play(e.cue, now)
     if (e.type === 'text') {
-      if (!this.#streaming) this.#begin()
+      if (!this.#streaming) { this.#begin(); this.#body.react(null) }
       this.#streaming = true
       this.#text += e.delta
       this.#until = Infinity
@@ -83,6 +84,7 @@ export class Talk {
       return this.#render()
     }
     this.#body.settle()
+    this.#body.react(e.key ?? null)
     if (e.source === 'ai' && this.#streaming) {
       if (!this.#quiet) this.#voice.finish()
     } else {
@@ -105,6 +107,7 @@ export class Talk {
   #announce(text: string, lang: Lang, now: number): void {
     this.#notice = text
     this.#body.play('wave', now)
+    this.#body.react('timerDone')
     if (!this.#quiet) this.#voice.speak(text, lang)
     this.#render()
     if (!this.#streaming) this.#until = now + bubbleTime(this.#notice + this.#text)
@@ -119,6 +122,7 @@ export class Talk {
     this.#text = this.#notice = ''
     this.#streaming = false
     this.#until = Infinity
+    this.#body.react(null)
     this.#show(null)
   }
 

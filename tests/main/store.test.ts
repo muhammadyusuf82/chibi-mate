@@ -1,13 +1,18 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULT_SETTINGS, JsonStore, settingsSchema } from '../../src/main/store'
+import { DEFAULT_SETTINGS, JsonStore, settingsFileSchema } from '../../src/main/store'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'mate-store-'))
-const open = (path: string) => new JsonStore(path, settingsSchema, DEFAULT_SETTINGS)
+const open = (path: string) => new JsonStore(path, settingsFileSchema, DEFAULT_SETTINGS)
 
 test('значения по умолчанию', () =>
-  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null }))
+  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d' }))
+test('настройки прошлой версии сохраняются, новое поле получает значение по умолчанию', () => {
+  const path = join(dir(), 's.json')
+  writeFileSync(path, JSON.stringify({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x' }))
+  expect(open(path).read()).toEqual({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x', look: '2d' })
+})
 test('сохраняет и читает заново', () => {
   const path = join(dir(), 'nested', 's.json')
   open(path).write({ ...DEFAULT_SETTINGS, quiet: true, model: 'claude-opus-5-6' })

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CharacterCue, MoodLevel } from '../../shared/types'
 import { applyChibi } from './chibi'
+import type { Figure } from './figure'
 import { poseAt } from './poses'
 
 const HEIGHT_PX = 200
@@ -19,7 +20,7 @@ const CUE_FACE: Partial<Record<CharacterCue, Face>> = {
   held: { surprised: 0.6 }, fall: { surprised: 1 }, sleep: { relaxed: 0.4 }
 }
 
-export class CharacterScene {
+export class CharacterScene implements Figure {
   #canvas: HTMLCanvasElement
   #renderer: THREE.WebGLRenderer
   #scene = new THREE.Scene()
@@ -57,10 +58,13 @@ export class CharacterScene {
     this.#scene.add(this.#root, sun, new THREE.AmbientLight(0xffffff, 0.7))
   }
 
-  async load(url: string): Promise<void> {
+  /** The face and the pose already say it. */
+  setReply(): void {}
+
+  async load(): Promise<void> {
     const loader = new GLTFLoader()
     loader.register(parser => new VRMLoaderPlugin(parser))
-    const vrm = (await loader.loadAsync(url)).userData.vrm as VRM
+    const vrm = (await loader.loadAsync('/character/default.vrm')).userData.vrm as VRM
     VRMUtils.removeUnnecessaryVertices(vrm.scene)
     VRMUtils.combineSkeletons(vrm.scene)
     vrm.scene.traverse(o => { o.frustumCulled = false })

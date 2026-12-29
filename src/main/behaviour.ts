@@ -36,7 +36,7 @@ export class Behaviour {
     this.#asleep = true
   }
 
-  tick(now: number, level: MoodLevel): Impulse | null {
+  tick(now: number, level: MoodLevel, canWalk = true): Impulse | null {
     if (this.#asleep) return null
     if (now - this.#touchedAt >= SLEEP_AFTER) {
       this.#asleep = true
@@ -49,7 +49,7 @@ export class Behaviour {
     if (now < this.#nextAt) return null
     this.#nextAt = now + this.#between(20 * SECOND, 60 * SECOND)
     const roll = this.#random()
-    if (level === 'offended') return { kind: roll < 0.5 ? 'sit' : 'stand' }
+    if (level === 'offended' || !canWalk) return { kind: roll < 0.5 ? 'sit' : 'stand' }
     return roll < 0.5 ? { kind: 'walk', to: this.#random() } : { kind: roll < 0.8 ? 'sit' : 'stand' }
   }
 

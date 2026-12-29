@@ -55,6 +55,21 @@ export function Settings() {
       </header>
       <Speech state={view.speech} />
       <Minds view={view} onModel={model => void set({ model })} onKey={refresh} />
+      {view.hasStickers && (
+        <fieldset>
+          <legend>Вид</legend>
+          <label className="check">
+            <input type="radio" name="look" checked={view.look === '2d'} onChange={() => void set({ look: '2d' })} />
+            2D, стикеры
+          </label>
+          <p className="hint">Меняются по настроению и разговору. Сам не ходит, мышкой двигается влево и вправо.</p>
+          <label className="check">
+            <input type="radio" name="look" checked={view.look === '3d'} onChange={() => void set({ look: '3d' })} />
+            3D, чиби
+          </label>
+          <p className="hint">Гуляет по панели задач, его можно поднять и уронить.</p>
+        </fieldset>
+      )}
       <Limit value={view.dailyTokenLimit} spent={view.tokensToday} onSave={dailyTokenLimit => void set({ dailyTokenLimit })} />
       <Section title="Звук">
         <Microphone value={view.micDeviceId} onChange={micDeviceId => void set({ micDeviceId })} />

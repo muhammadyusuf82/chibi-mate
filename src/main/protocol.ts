@@ -28,9 +28,8 @@ export function serveApp(rendererDir: string, resourcesDir: string): void {
     const { host, pathname } = new URL(request.url)
     if (host !== 'app') return new Response('Not found', { status: 404 })
     const path = decodeURIComponent(pathname)
-    const [root, rest] = path.startsWith('/character/')
-      ? [join(resourcesDir, 'character'), path.slice('/character/'.length)]
-      : [rendererDir, path.slice(1)]
+    const folder = /^\/(character|stickers)\//.exec(path)?.[1]
+    const [root, rest] = folder ? [join(resourcesDir, folder), path.slice(folder.length + 2)] : [rendererDir, path.slice(1)]
     const file = normalize(join(root, rest))
     if (!file.startsWith(root + sep)) return new Response('Not found', { status: 404 })
     try {

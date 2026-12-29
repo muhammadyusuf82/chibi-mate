@@ -1,10 +1,15 @@
 import type { ModelId, Provider } from './models'
 
+export const LOOKS = ['2d', '3d'] as const
+export type Look = (typeof LOOKS)[number]
+
 export interface Settings {
   model: ModelId
   quiet: boolean
   dailyTokenLimit: number
   micDeviceId: string | null
+  /** Stickers or the 3D figure. */
+  look: Look
 }
 
 export type SpeechState =
@@ -12,7 +17,7 @@ export type SpeechState =
   | { phase: 'ready' }
   | { phase: 'failed' }
 
-export type SettingsView = Settings & { keys: Record<Provider, boolean>; tokensToday: number; speech: SpeechState }
+export type SettingsView = Settings & { keys: Record<Provider, boolean>; tokensToday: number; hasStickers: boolean; speech: SpeechState }
 
 /** What the settings page may do; implemented by the preload script. A key goes in and never comes out. */
 export interface SettingsBridge {

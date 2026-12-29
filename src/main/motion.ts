@@ -52,3 +52,8 @@ export function rescue(m: Motion, areas: Rect[], size: Size): Motion {
     targetX: null
   }
 }
+
+/** Dragging the flat companion: along the lower edge of the screen only. */
+export function slide(x: number, area: Rect, size: Size): Motion {
+  return { mode: 'held', x: clamp(x, area.x, area.x + area.width - size.width), y: area.y + area.height - size.height, vy: 0, targetX: null }
+}

@@ -20,7 +20,7 @@ const CONSOLES: Record<Provider, string> = {
 const provider = z.enum(PROVIDERS)
 const PROGRESS_MS = 250
 
-export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; usage: UsageMeter; speech: SpeechService; icon: string }
+export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; hasStickers: boolean; usage: UsageMeter; speech: SpeechService; icon: string }
 
 export class SettingsWindow {
   #d: SettingsDeps
@@ -36,7 +36,7 @@ export class SettingsWindow {
     ipcMain.handle(CH.get, (e): SettingsView => {
       ours(e)
       const keys = { claude: vaults.claude.has(), openai: vaults.openai.has(), gemini: vaults.gemini.has() }
-      return { ...prefs.get(), keys, tokensToday: usage.today(), speech: speech.state }
+      return { ...prefs.get(), keys, hasStickers: d.hasStickers, tokensToday: usage.today(), speech: speech.state }
     })
     ipcMain.handle(CH.set, (e, change: unknown) => { ours(e); prefs.set(settingsSchema.partial().strict().parse(change)) })
     ipcMain.handle(CH.saveKey, (e, to: unknown, key: unknown) => {

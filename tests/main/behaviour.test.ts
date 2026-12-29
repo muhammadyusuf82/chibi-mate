@@ -36,3 +36,9 @@ test('радостный машет сам', () => {
   for (let t = 0; t <= 60 * MIN; t += 1000) { if (t % (4 * MIN) === 0) b.touch(t); if (b.tick(t, 'joyful')?.kind === 'wave') waves++ }
   expect(waves).toBeGreaterThanOrEqual(5); expect(waves).toBeLessThanOrEqual(12)
 })
+test('в 2D не гуляет, но занятия меняет', () => {
+  const b = new Behaviour(() => 0.1, 0)
+  const kinds = new Set<string>()
+  for (let t = 0; t < 4.9 * MIN; t += 1000) { const i = b.tick(t, 'friendly', false); if (i) kinds.add(i.kind) }
+  expect(kinds).not.toContain('walk'); expect(kinds).toContain('sit')
+})

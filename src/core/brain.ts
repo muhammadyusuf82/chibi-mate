@@ -33,7 +33,7 @@ export interface ActionPort {
 export type BrainEvent =
   | { type: 'cue'; cue: CharacterCue }
   | { type: 'text'; delta: string }
-  | { type: 'done'; text: string; lang: Lang; source: 'local' | 'cache' | 'ai' }
+  | { type: 'done'; text: string; lang: Lang; source: 'local' | 'cache' | 'ai'; /** which ready-made answer it is */ key?: ReplyKey }
 
 export interface BrainDeps {
   ai: AiPort
@@ -200,7 +200,7 @@ export class Brain {
   }
 
   #say(key: ReplyKey, t: Turnaround, vars: Record<string, string> = {}): void {
-    this.#d.emit({ type: 'done', text: reply(key, t.lang, t.level, this.#d.random, vars), lang: t.lang, source: 'local' })
+    this.#d.emit({ type: 'done', text: reply(key, t.lang, t.level, this.#d.random, vars), lang: t.lang, source: 'local', key })
   }
 }
 

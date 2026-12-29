@@ -10,3 +10,5 @@ playwright-report/
 .claude/skills/
 # downloaded speech model
 models/
+# artwork by somebody else, not ours to publish
+resources/stickers/

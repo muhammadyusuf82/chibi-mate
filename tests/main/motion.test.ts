@@ -1,4 +1,4 @@
-import { rescue, stepMotion, type Motion } from '../../src/main/motion'
+import { rescue, stepMotion, type Motion, slide } from '../../src/main/motion'
 
 const A = { x: 0, y: 0, width: 1920, height: 1040 }, S = { width: 320, height: 360 }
 const base: Motion = { mode: 'stand', x: 100, y: 680, vy: 0, targetX: null }
@@ -34,4 +34,10 @@ test('панель задач уменьшилась: опускается', () 
   let m = base
   for (let i = 0; i < 100; i++) m = stepMotion(m, { ...A, height: 1080 }, S, 16)
   expect(m).toMatchObject({ mode: 'stand', y: 720 })
+})
+
+test('в 2D тянется только вдоль нижнего края и не уходит за экран', () => {
+  const area = { x: 100, y: 0, width: 1000, height: 800 }, size = { width: 320, height: 360 }
+  expect(slide(500, area, size)).toMatchObject({ mode: 'held', x: 500, y: 440, vy: 0, targetX: null })
+  expect([slide(-50, area, size).x, slide(5000, area, size).x]).toEqual([100, 780])
 })

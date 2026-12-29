@@ -11,7 +11,7 @@ function setup() {
     finish: () => { log.push('finish') }, drop: () => { log.push('drop') },
     stop: () => { log.push('stop'); voice.talking = false }
   }
-  const mixer = { play: (c: string) => { log.push(`play:${c}`) }, settle: () => {}, stop: () => { log.push('still') } }
+  const mixer = { play: (c: string) => { log.push(`play:${c}`) }, settle: () => {}, react: () => {}, stop: () => { log.push('still') } }
   const talk = new Talk(voice, mixer, t => { shown = t })
   const on = (e: CompanionEvent, now = 0) => talk.handle(e, now)
   return { talk, voice, log, on, shown: () => shown }

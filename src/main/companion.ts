@@ -12,12 +12,13 @@ import { CH } from '../shared/ipc'
 import type { CharacterCue, Lang, MoodLevel } from '../shared/types'
 import { findApp, scanStartMenu, scanStoreApps, type AppEntry } from './apps'
 import { Behaviour } from './behaviour'
-import { rescue, stepMotion, type Motion } from './motion'
+import { rescue, stepMotion, type Motion, slide } from './motion'
 import type { SpeechService } from './speech/service'
 import { JsonStore, type Preferences } from './store'
 import { Timers } from './timers'
 import type { Provider } from '../shared/models'
-import { COMPANION_SIZE, createCompanionWindow, setClickThrough, TEST_MODE } from './window'
+import type { Look } from '../shared/settings'
+import { COMPANION_SIZE, createCompanionWindow, setClickThrough, TEST_MODE, showLook } from './window'
 
 const moment = z.number().nullable()
 const moodSchema: z.ZodType<MoodState> = z.object({
@@ -36,14 +37,16 @@ export interface CompanionDeps {
   prefs: Preferences
   ai: AiPort
   hasKey: (p: Provider) => boolean
+  hasStickers: boolean
   speech: SpeechService
   openMenu: (win: BrowserWindow) => void
 }
 
 /** The character: its window, its body on the desktop, its brain and everything it is told. */
 export class Companion {
-  readonly window = createCompanionWindow()
+  readonly window: BrowserWindow
   #d: CompanionDeps
+  #look: Look
   #brain: Brain
   #cache: AnswerCache
   #moodStore: JsonStore<MoodState>
@@ -67,6 +70,8 @@ export class Companion {
 
   constructor(d: CompanionDeps) {
     this.#d = d
+    this.#look = this.#wantedLook()
+    this.window = createCompanionWindow(this.#look)
     this.#moodStore = new JsonStore(join(d.dataDir, 'mood.json'), moodSchema, initialMood(Date.now()))
     this.#cacheStore = new JsonStore(join(d.dataDir, 'cache.json'), cacheSchema, [])
     this.#cache = new AnswerCache(this.#cacheStore.read())
@@ -91,7 +96,14 @@ export class Companion {
     }
     this.#place()
     this.#listen()
-    d.prefs.onChange(() => this.#sendPrefs())
+    d.prefs.onChange(() => {
+      this.#sendPrefs()
+      if (this.#wantedLook() === this.#look) return
+      this.#look = this.#wantedLook()
+      this.#brain.interrupt()
+      this.#wake()
+      showLook(this.window, this.#look)
+    })
     this.#step()
     setInterval(() => this.#timers.check(), 1000)
     powerMonitor.on('resume', () => this.#timers.check())
@@ -237,7 +249,7 @@ export class Companion {
   }
 
   #say(key: ReplyKey): void {
-    this.#send({ type: 'done', text: reply(key, this.#lang, this.#level(), Math.random), lang: this.#lang, source: 'local' })
+    this.#send({ type: 'done', text: reply(key, this.#lang, this.#level(), Math.random), lang: this.#lang, source: 'local', key })
   }
 
   #sendPrefs(): void {
@@ -282,7 +294,10 @@ export class Companion {
 
     if (this.#grab) {
       const cursor = screen.getCursorScreenPoint()
-      this.#motion = { ...this.#motion, x: cursor.x - this.#grab.dx, y: cursor.y - this.#grab.dy }
+      const x = cursor.x - this.#grab.dx
+      this.#motion = this.#look === '2d'
+        ? slide(x, screen.getDisplayNearestPoint(cursor).workArea, COMPANION_SIZE)
+        : { ...this.#motion, x, y: cursor.y - this.#grab.dy }
     } else {
       if (this.visible && !this.#holding && this.#motion.mode === 'stand') this.#followImpulse(now)
       this.#motion = stepMotion(this.#motion, this.#area(), COMPANION_SIZE, dt)
@@ -293,7 +308,7 @@ export class Companion {
   }
 
   #followImpulse(now: number): void {
-    const impulse = this.#behaviour.tick(now, this.#level())
+    const impulse = this.#behaviour.tick(now, this.#level(), this.#look === '3d')
     if (!impulse) return
     if (impulse.kind === 'wave') this.#send({ type: 'cue', cue: 'wave' })
     else if (impulse.kind === 'walk') {
@@ -317,6 +332,8 @@ export class Companion {
   }
 
   // ---- helpers
+
+  #wantedLook(): Look { return this.#d.hasStickers ? this.#d.prefs.get().look : '3d' }
 
   #level(): MoodLevel { return moodLevel(this.#brain.mood, Date.now()) }
 

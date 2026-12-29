@@ -11,7 +11,7 @@ import { APP_ORIGIN, registerScheme, serveApp } from './protocol'
 import { KEY_SHAPES, KeyVault } from './secrets'
 import { SettingsWindow } from './settingsWindow'
 import { SpeechService } from './speech/service'
-import { DEFAULT_SETTINGS, JsonStore, Preferences, settingsSchema } from './store'
+import { DEFAULT_SETTINGS, JsonStore, Preferences, settingsFileSchema } from './store'
 import { TEST_MODE } from './window'
 
 if (!app.isPackaged && process.env.MATE_USER_DATA) app.setPath('userData', process.env.MATE_USER_DATA)
@@ -30,16 +30,17 @@ function start(): void {
 
   const settingsFile = join(dataDir, 'settings.json')
   const firstRun = !existsSync(settingsFile)
-  const prefs = new Preferences(new JsonStore(settingsFile, settingsSchema, DEFAULT_SETTINGS))
+  const prefs = new Preferences(new JsonStore(settingsFile, settingsFileSchema, DEFAULT_SETTINGS))
   const vault = (p: Provider) => new KeyVault(join(dataDir, `${p}.key`), safeStorage, KEY_SHAPES[p])
   const vaults = { claude: vault('claude'), openai: vault('openai'), gemini: vault('gemini') }
+  const hasStickers = existsSync(join(resources, 'stickers', 'calm.webp'))
   const usage = new UsageMeter(new JsonStore(join(dataDir, 'usage.json'), usageSchema, { day: '', tokens: 0 }), Date.now)
   const speech = new SpeechService((!app.isPackaged && process.env.MATE_SPEECH_MODEL) || join(dataDir, 'speech'))
   const ai: AiPort = TEST_MODE ? cannedAi : new Assistant({ getKey: p => vaults[p].load(), getSettings: () => prefs.get(), usage })
 
-  const settings = new SettingsWindow({ prefs, vaults, usage, speech, icon: join(resources, 'tray.png') })
+  const settings = new SettingsWindow({ prefs, vaults, hasStickers, usage, speech, icon: join(resources, 'tray.png') })
   const menu: MenuDeps = { companion: () => companion, prefs, openSettings: () => settings.open(), quit: () => app.quit() }
-  const companion = new Companion({ dataDir, prefs, ai, speech, hasKey: p => vaults[p].has(), openMenu: win => buildMenu(menu).popup({ window: win }) })
+  const companion = new Companion({ dataDir, prefs, ai, speech, hasKey: p => vaults[p].has(), hasStickers, openMenu: win => buildMenu(menu).popup({ window: win }) })
   allowOnlyMicrophone(companion)
   const tray = createTray(join(resources, 'tray.png'), menu)
 

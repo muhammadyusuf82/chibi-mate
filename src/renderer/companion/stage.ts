@@ -2,7 +2,7 @@ import type { CompanionEvent, Zone } from '../../shared/bridge'
 import { CueMixer } from './cueMixer'
 import { Gesture } from './gesture'
 import { record, type Recording } from './mic'
-import { CharacterScene } from './scene'
+import type { Figure } from './figure'
 import { Talk } from './talk'
 import { Voice } from './voice'
 
@@ -13,7 +13,7 @@ const RECOVERY_MS = 4000
 /** Joins the figure, the voice, the mouse and the microphone, and follows what the main process says. */
 export class Stage {
   #canvas: HTMLCanvasElement
-  #scene: CharacterScene
+  #scene: Figure
   #mixer = new CueMixer()
   #voice = new Voice(on => { this.#speaking = on; this.#mixer.setTalking(on) })
   #talk: Talk
@@ -35,16 +35,16 @@ export class Stage {
   #unsubscribe: () => void
   #events = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, onBubble: (text: string | null) => void) {
+  constructor(canvas: HTMLCanvasElement, scene: Figure, onBubble: (text: string | null) => void) {
     this.#canvas = canvas
     this.#talk = new Talk(this.#voice, this.#mixer, onBubble)
-    this.#scene = new CharacterScene(canvas)
+    this.#scene = scene
     if (window.mate.test) Object.assign(window, { __mateScene: this.#scene, __mateFreeze: () => clearInterval(this.#timer) })
     this.#unsubscribe = window.mate.onEvent(e => this.#onEvent(e))
     this.#listenToMouse()
     this.#watchGraphics()
     this.#timer = window.setInterval(() => this.#tick(), TICK_MS)
-    void this.#scene.load('/character/default.vrm').then(() => window.mate.ready())
+    void this.#scene.load().then(() => window.mate.ready())
   }
 
   dispose(): void {
@@ -61,6 +61,7 @@ export class Stage {
     if (this.#pressed) this.#gesture.tick(now)
     this.#updateHit()
     this.#scene.setCue(this.#mixer.current(now))
+    this.#scene.setReply(this.#mixer.reply)
     this.#scene.setMouth(this.#speaking ? 0.45 + 0.4 * Math.sin(now / 55) * Math.sin(now / 130) : 0)
     this.#talk.tick(now)
   }

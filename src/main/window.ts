@@ -1,5 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import type { Look } from '../shared/settings'
 import { APP_ORIGIN } from './protocol'
 
 export const TEST_MODE = !app.isPackaged && process.env.MATE_TEST === '1'
@@ -12,7 +13,7 @@ export function lockNavigation(win: BrowserWindow): void {
   win.webContents.on('will-attach-webview', e => e.preventDefault())
 }
 
-export function createCompanionWindow(): BrowserWindow {
+export function createCompanionWindow(look: Look): BrowserWindow {
   const win = new BrowserWindow({
     ...COMPANION_SIZE,
     show: false,
@@ -42,9 +43,11 @@ export function createCompanionWindow(): BrowserWindow {
   lockNavigation(win)
   setClickThrough(win, true)
   win.once('ready-to-show', () => win.showInactive())
-  void win.loadURL(`${APP_ORIGIN}/companion/index.html`)
+  showLook(win, look)
   return win
 }
+
+export const showLook = (win: BrowserWindow, look: Look): void => void win.loadURL(`${APP_ORIGIN}/companion/index.html?look=${look}`)
 
 /** While on, clicks land in whatever is underneath; the page still sees the cursor move. */
 export function setClickThrough(win: BrowserWindow, on: boolean): void {
