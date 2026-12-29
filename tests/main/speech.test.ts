@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -26,14 +27,14 @@ describe.skipIf(!existsSync(join(MODEL, 'tokens.txt')))('распознаван�
     expect(engine.transcribe(Float32Array.from({ length: 32_000 }, () => (Math.random() - 0.5) * 0.008))).toBe('')
     expect(engine.transcribe(wav('ru.wav').subarray(16_000, 16_000 + 4_700))).toBe('')
   })
-  test('папка с кириллицей и пробелом', () => {
+  test('папка с кириллицей и пробелом', async () => {
     const dir = resolve('models', 'Иван Петров')
     mkdirSync(dir, { recursive: true })
     try {
       for (const f of MODEL_FILES) if (!existsSync(join(dir, f))) linkSync(join(MODEL, f), join(dir, f))
       expect(createEngine(dir).transcribe(wav('ru.wav'))).toMatch(/таймер/i)
     } finally {
-      rmSync(dir, { recursive: true, force: true })
+      await rm(dir, { recursive: true, force: true }) // rmSync of Node 24.12 silently skips Cyrillic paths
     }
   }, 30_000)
 })

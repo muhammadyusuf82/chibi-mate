@@ -49,6 +49,9 @@ export class Voice {
     speechSynthesis.speak(u)
   }
 
+  /** Forgets the sentence that is still arriving. */
+  drop(): void { this.#buffer = '' }
+
   stop(): void {
     this.#buffer = ''
     this.#pending.clear()

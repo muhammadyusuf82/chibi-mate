@@ -58,7 +58,10 @@ export class Companion {
   #loop: NodeJS.Timeout | undefined
   #steppedAt = Date.now()
   #shown = { body: '', level: '' }
-  #phrase = 0
+  /** The press whose recording we are waiting for; null when nobody is talking to us. */
+  #press: number | null = null
+  #holding = false
+  #crashes: number[] = []
 
   constructor(d: CompanionDeps) {
     this.#d = d
@@ -105,7 +108,9 @@ export class Companion {
     this.window.webContents.setBackgroundThrottling(!on)
     if (on) this.window.showInactive()
     else {
+      this.#press = null
       this.#brain.interrupt()
+      this.#send({ type: 'stop' })
       this.window.hide()
     }
     this.#step()
@@ -118,30 +123,45 @@ export class Companion {
       ipcMain.on(channel, (e: IpcMainEvent, ...args: unknown[]) => { if (e.sender === this.window.webContents) handler(...args) })
 
     on(CH.ready, () => {
+      // a page that starts anew knows nothing about a drag, a press or the cursor
+      if (this.#grab) this.#release()
+      this.#press = null
+      this.#holding = false
+      setClickThrough(this.window, true)
       this.#shown = { body: '', level: '' }
       this.#sendPrefs()
       this.#refresh()
     })
     on(CH.hit, over => setClickThrough(this.window, z.boolean().parse(over) === false))
-    on(CH.gesture, (e, zone) => this.#onGesture(z.enum(GESTURES).parse(e), z.enum(ZONES).parse(zone)))
-    on(CH.speech, pcm => void this.#onSpeech(pcmSchema.parse(pcm)))
+    on(CH.gesture, (e, zone, press) => this.#onGesture(z.enum(GESTURES).parse(e), z.enum(ZONES).parse(zone), z.number().parse(press)))
+    on(CH.speech, (pcm, press) => void this.#onSpeech(pcmSchema.parse(pcm), z.number().parse(press)))
+    on(CH.reload, () => this.window.webContents.reload())
+    this.window.webContents.on('render-process-gone', (_, { reason }) => {
+      const now = Date.now()
+      this.#crashes = [...this.#crashes.filter(t => now - t < 60_000), now]
+      console.error('The companion page has stopped:', reason)
+      if (this.#crashes.length <= 3) this.window.webContents.reload()
+    })
     on(CH.menu, () => this.#d.openMenu(this.window))
     if (TEST_MODE) on(CH.say, text => void this.#hear(z.string().parse(text)))
   }
 
-  #onGesture(e: GestureEvent, zone: Zone): void {
+  #onGesture(e: GestureEvent, zone: Zone, press: number): void {
     this.#wake()
     if (e === 'talkStart') {
-      this.#phrase++
+      this.#press = press
+      this.#holding = true
       this.#brain.interrupt()
+      this.#send({ type: 'listening' })
       if (this.#d.speech.state.phase === 'ready') this.#d.speech.recognizer.warm()
+    } else if (e === 'talkEnd') {
+      this.#holding = false
     } else if (e === 'dragStart') {
       const cursor = screen.getCursorScreenPoint()
       this.#grab = { dx: cursor.x - this.#motion.x, dy: cursor.y - this.#motion.y }
       this.#motion = { ...this.#motion, mode: 'held', targetX: null, vy: 0 }
     } else if (e === 'dragEnd') {
-      this.#grab = null
-      this.#motion = { ...this.#motion, mode: 'fall' }
+      this.#release()
     } else if (e === 'click' && zone === 'head') {
       this.#brain.pet()
       this.#save()
@@ -152,22 +172,28 @@ export class Companion {
     this.#step()
   }
 
-  async #onSpeech(pcm: Float32Array | null): Promise<void> {
+  #release(): void {
+    this.#grab = null
+    this.#motion = { ...this.#motion, mode: 'fall' }
+  }
+
+  async #onSpeech(pcm: Float32Array | null, press: number): Promise<void> {
+    if (press !== this.#press) return
     if (!pcm) return this.#say('noMic')
     const { state, recognizer } = this.#d.speech
     if (state.phase !== 'ready') {
       void this.#d.speech.prepare()
       return this.#say('speechNotReady')
     }
-    const phrase = this.#phrase
     let text: string
     try {
       text = await recognizer.transcribe(pcm)
     } catch (e) {
       console.error('Speech:', e)
-      return this.#say('failed')
+      if (press === this.#press) this.#say('speechFailed')
+      return
     }
-    if (phrase !== this.#phrase) return // the user is already saying something else
+    if (press !== this.#press) return // hidden, or the user is already saying something else
     if (tokenize(text).length === 0) return this.#say('notHeard')
     await this.#hear(text)
   }
@@ -194,6 +220,7 @@ export class Companion {
       return this.#refresh()
     }
     if (e.type === 'done') this.#lang = e.lang
+    this.#behaviour.touch(Date.now()) // no strolls in the middle of a conversation
     this.#send(e)
     this.#save()
     this.#refresh()
@@ -203,8 +230,7 @@ export class Companion {
     this.setVisible(true)
     this.#wake()
     this.#step()
-    this.#send({ type: 'cue', cue: 'wave' })
-    this.#say(key)
+    this.#send({ type: 'announce', text: reply(key, this.#lang, this.#level(), Math.random), lang: this.#lang })
   }
 
   #say(key: ReplyKey): void {
@@ -255,7 +281,7 @@ export class Companion {
       const cursor = screen.getCursorScreenPoint()
       this.#motion = { ...this.#motion, x: cursor.x - this.#grab.dx, y: cursor.y - this.#grab.dy }
     } else {
-      if (this.visible && this.#motion.mode === 'stand') this.#followImpulse(now)
+      if (this.visible && !this.#holding && this.#motion.mode === 'stand') this.#followImpulse(now)
       this.#motion = stepMotion(this.#motion, this.#area(), COMPANION_SIZE, dt)
     }
     this.#place()

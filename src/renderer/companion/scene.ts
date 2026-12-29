@@ -135,6 +135,8 @@ export class CharacterScene {
     this.#last = now
     this.#time += dt
     this.#animate(dt)
+    // moved to a monitor with another scale
+    if (this.#renderer.getPixelRatio() !== devicePixelRatio) this.#renderer.setPixelRatio(devicePixelRatio)
     this.#renderer.render(this.#scene, this.#camera)
   }
 

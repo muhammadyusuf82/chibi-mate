@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_SETTINGS, JsonStore, settingsSchema } from '../../src/main/store'
@@ -24,4 +24,14 @@ test('после записи не остаётся временных файл�
   const d = dir()
   open(join(d, 's.json')).write(DEFAULT_SETTINGS)
   expect(readdirSync(d)).toEqual(['s.json'])
+})
+
+test('файл занят другой программой: приложение не падает, следующая запись проходит', () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const path = join(dir(), 's.json')
+  mkdirSync(path) // nothing can be renamed over a folder
+  expect(() => open(path).write(DEFAULT_SETTINGS)).not.toThrow()
+  expect(open(path).read()).toEqual(DEFAULT_SETTINGS)
+  expect(log).toHaveBeenCalled()
+  log.mockRestore()
 })

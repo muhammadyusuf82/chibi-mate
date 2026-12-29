@@ -3,7 +3,7 @@ import { isCacheable, type AnswerCache } from './answerCache'
 import { formatDuration } from './duration'
 import { isWhim, matchIntent, type Intent } from './intents'
 import { hear, moodLevel, pet, refuses, tire, type MoodState } from './mood'
-import { isOnlySocial, readPoliteness } from './politeness'
+import { isOnlyCall, isOnlySocial, readPoliteness } from './politeness'
 import { MODEL_NAMES, reply, type ReplyKey } from './replies'
 import { detectLang, tokenize } from './text'
 
@@ -78,6 +78,10 @@ export class Brain {
     if (tokenize(text).length === 0) return
     this.interrupt()
     const run = this.#running = new AbortController()
+
+    if (isOnlyCall(text)) {
+      return this.#say('listening', { lang: detectLang(text), level: moodLevel(this.#mood, this.#d.now()), polite: false, current: () => true })
+    }
 
     const signals = readPoliteness(text)
     const rude = signals.has('insult') || signals.has('swear')

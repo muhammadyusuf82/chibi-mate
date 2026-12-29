@@ -6,6 +6,7 @@ export const CH = {
   gesture: 'companion:gesture',
   speech: 'companion:speech',
   menu: 'companion:menu',
+  reload: 'companion:reload',
   say: 'companion:say' // handled in test mode only
 } as const
 

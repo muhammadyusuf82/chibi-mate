@@ -1,10 +1,16 @@
 import type { BrainEvent } from '../core/brain'
-import type { CharacterCue, MoodLevel } from './types'
+import type { CharacterCue, Lang, MoodLevel } from './types'
 
 export type StatusEvent =
   | { type: 'body'; cue: CharacterCue; heading: -1 | 0 | 1 }
   | { type: 'mood'; level: MoodLevel }
   | { type: 'prefs'; quiet: boolean; micDeviceId: string | null }
+  /** The press is known here: answers from now on belong to it. */
+  | { type: 'listening' }
+  /** Fall silent and forget the conversation; the companion was hidden. */
+  | { type: 'stop' }
+  /** Must be heard whatever else is going on. */
+  | { type: 'announce'; text: string; lang: Lang }
 export type CompanionEvent = BrainEvent | StatusEvent
 
 export const GESTURES = ['click', 'dragStart', 'dragEnd', 'talkStart', 'talkEnd'] as const
@@ -18,10 +24,13 @@ export interface MateBridge {
   ready(): void
   onEvent(cb: (e: CompanionEvent) => void): () => void
   setHit(over: boolean): void
-  gesture(e: GestureEvent, zone: Zone): void
+  /** `press` numbers the presses, so that a late recording is not taken for the current one. */
+  gesture(e: GestureEvent, zone: Zone, press: number): void
   /** 16 kHz mono samples; null when there is no microphone. */
-  speech(pcm: Float32Array | null): void
+  speech(pcm: Float32Array | null, press: number): void
   openMenu(): void
+  /** The graphics are lost for good: start the page anew. */
+  reload(): void
   /** Test mode only: text instead of speech. */
   say?(text: string): void
 }

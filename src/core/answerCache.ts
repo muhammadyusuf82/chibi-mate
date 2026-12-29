@@ -1,4 +1,4 @@
-import { readPoliteness, stripSocial } from './politeness'
+import { readPoliteness, stripDecoration } from './politeness'
 import { tokenize } from './text'
 
 export interface CacheEntry { key: string; answer: string; at: number }
@@ -23,10 +23,10 @@ const FOLLOW_UP = words('а и но или тогда and but or so then')
 /** Questions about polite words themselves must not lose those words. */
 const ABOUT_WORDS = words('слово слова говорят говорить сказать значит означает перевести переводится word words say mean means translate')
 
-const keyOf = (q: string) => stripSocial(tokenize(q)).join(' ')
+const keyOf = (q: string) => stripDecoration(tokenize(q)).join(' ')
 
 export function isCacheable(q: string): boolean {
-  const t = stripSocial(tokenize(q))
+  const t = stripDecoration(tokenize(q))
   if (t.length < 2 || FOLLOW_UP.has(t[0]!)) return false
   if (readPoliteness(q).size > 0 && t.some(w => ABOUT_WORDS.has(w))) return false
   return !t.some(w => VOLATILE.has(w) || CONTEXT.has(w) || VOLATILE_STEMS.some(s => w.startsWith(s)))

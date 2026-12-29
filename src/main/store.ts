@@ -37,17 +37,24 @@ export class JsonStore<T> {
     try {
       return this.#schema.parse(JSON.parse(text))
     } catch {
-      renameSync(this.#path, `${this.#path}.broken`)
+      try { renameSync(this.#path, `${this.#path}.broken`) } catch (e) { console.error('Damaged file:', e) }
       return this.#fallback
     }
   }
 
-  /** Written aside and renamed, so a crash never leaves half a file. */
+  /**
+   * Written aside and renamed, so a crash never leaves half a file. A file held by an antivirus or a backup
+   * program is no reason to stop working: the value stays in memory and goes to disk with the next change.
+   */
   write(value: T): void {
-    mkdirSync(dirname(this.#path), { recursive: true })
     const tmp = `${this.#path}.tmp`
-    writeFileSync(tmp, JSON.stringify(value))
-    renameSync(tmp, this.#path)
+    try {
+      mkdirSync(dirname(this.#path), { recursive: true })
+      writeFileSync(tmp, JSON.stringify(value))
+      try { renameSync(tmp, this.#path) } catch { renameSync(tmp, this.#path) }
+    } catch (e) {
+      console.error('Not saved:', e)
+    }
   }
 }
 

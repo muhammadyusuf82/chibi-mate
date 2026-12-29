@@ -1,7 +1,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { launch, newProfile } from './launch'
+import { launch, newProfile, pageNamed } from './launch'
 
 const say = (page: Page, text: string) => page.evaluate(t => window.mate.say!(t), text)
 const ready = (page: Page) => expect(page.locator('canvas[data-ready]')).toBeAttached({ timeout: 15_000 })
@@ -105,5 +105,44 @@ test('нажал, сказал, отпустил: слышит голос из �
   await companion.waitForTimeout(4500) // the recording lasts 4.2 s and then starts over
   await companion.mouse.up()
   await expect(companion.getByRole('status')).toContainText(/5 мин|пять мин/i, { timeout: 10_000 })
+  await app.close()
+})
+
+test('скрыли посреди ответа: замолкает и возвращается спокойным', async () => {
+  const { app, companion } = await launch(newProfile(), { MATE_TEST_AI: 'Это очень длинный ответ, который приходит по словам и ещё не закончился', MATE_TEST_AI_PAUSE: '400' })
+  await ready(companion)
+  await say(companion, 'почему небо синее')
+  const bubble = companion.getByRole('status')
+  await expect(bubble).toContainText('очень')
+  const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())
+  await app.evaluate(({ Menu }) => {
+    Menu.prototype.popup = function (this: Electron.Menu) { this.items.find(i => i.label === 'Скрыть')!.click() }
+  })
+  await click(app, 'right')
+  await expect.poll(visible).toBe(false)
+  await companion.waitForTimeout(900)
+  await app.evaluate(({ app }) => { app.emit('second-instance') })
+  expect(await visible()).toBe(true)
+  await companion.waitForTimeout(300)
+  await expect(bubble).toHaveCount(0)
+  await app.close()
+})
+
+test('таймер посреди ответа виден вместе с ответом', async () => {
+  const { app, companion } = await launch(newProfile(), { MATE_TEST_AI: 'раз два три четыре пять шесть семь восемь', MATE_TEST_AI_PAUSE: '400' })
+  await ready(companion)
+  await say(companion, 'поставь таймер на 2 секунды')
+  await companion.waitForTimeout(800)
+  await say(companion, 'почему небо синее')
+  await expect(companion.getByRole('status')).toContainText(/(врем|таймер).* раз два три/i, { timeout: 8000 })
+  await app.close()
+})
+
+test('процесс страницы упал: персонаж возвращается сам', async () => {
+  const { app } = await launch()
+  await ready(await pageNamed(app, 'companion'))
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.forcefullyCrashRenderer())
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript('document.querySelector("canvas")?.hasAttribute("data-ready")').catch(() => false)), { timeout: 15_000 }).toBe(true)
   await app.close()
 })

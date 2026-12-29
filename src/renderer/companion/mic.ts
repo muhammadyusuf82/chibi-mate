@@ -6,6 +6,8 @@ const MAX_SAMPLES = 30 * RATE
 const TAIL_MS = 200
 
 export interface Recording {
+  /** The microphone is on. */
+  opened: Promise<unknown>
   /** Closes the microphone. Rejects if it could not be opened. */
   stop(): Promise<Float32Array>
 }
@@ -19,6 +21,7 @@ export function record(deviceId: string | null): Recording {
   })
   opened.catch(() => {}) // reported by stop()
   return {
+    opened,
     async stop() {
       const close = await opened
       await new Promise(r => setTimeout(r, TAIL_MS))

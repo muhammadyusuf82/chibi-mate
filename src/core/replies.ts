@@ -111,6 +111,9 @@ export const REPLIES = {
   speechNotReady: entry(
     { normal: ['Ещё учусь слышать: загрузка речи не закончена.', 'Подожди немного, модель речи загружается.', 'Пока не слышу: загружаю модель речи. Ход виден в настройках.'] },
     { normal: ['Still learning to hear: the speech download is not finished.', 'One moment, the speech model is loading.', "I can't hear yet: the speech model is downloading. See settings."] }),
+  speechFailed: entry(
+    { normal: ['Слух отказал: возможно, не хватает памяти. Попробуй ещё раз.', 'Не получилось разобрать речь. Закрой что-нибудь тяжёлое и повтори.', 'Модель речи не запустилась. Повтори чуть позже.'] },
+    { normal: ['My hearing failed, maybe the memory is full. Try again.', "I couldn't process the speech. Close something heavy and repeat.", 'The speech model did not start. Try again a bit later.'] }),
   'no-key': entry(
     { normal: ['Тут нужен Claude. Добавь API-ключ в настройках.', 'Сложный вопрос. Вставь ключ Claude в настройках, и отвечу.', 'Для таких вопросов нужен ключ: правая кнопка, настройки.'] },
     { normal: ['I need Claude for that. Add an API key in settings.', 'Tough one. Put a Claude key in settings and I will answer.', 'Questions like that need a key: right click, settings.'] }),

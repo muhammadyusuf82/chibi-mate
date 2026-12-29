@@ -12,9 +12,10 @@ const bridge: MateBridge = {
     return () => ipcRenderer.off(CH.event, listener)
   },
   setHit: over => ipcRenderer.send(CH.hit, over),
-  gesture: (e, zone) => ipcRenderer.send(CH.gesture, e, zone),
-  speech: pcm => ipcRenderer.send(CH.speech, pcm),
+  gesture: (e, zone, press) => ipcRenderer.send(CH.gesture, e, zone, press),
+  speech: (pcm, press) => ipcRenderer.send(CH.speech, pcm, press),
   openMenu: () => ipcRenderer.send(CH.menu),
+  reload: () => ipcRenderer.send(CH.reload),
   ...(test && { say: (text: string) => ipcRenderer.send(CH.say, text) })
 }
 contextBridge.exposeInMainWorld('mate', bridge)

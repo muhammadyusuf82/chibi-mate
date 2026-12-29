@@ -47,3 +47,12 @@ test('вопрос о таймере остаётся вопросом', () => {
   expect(matchIntent('таймер на 5 минут как сделать на ардуино')).toBeNull()
   expect(matchIntent('поставь таймер на ютубе')).toBeNull()
 })
+
+test.each([
+  ['поставь таймер на 1 час 30', 90], ['таймер на час тридцать', 90], ['set a timer for 1 hour 30', 90], ['таймер на 2 минуты 30', 2.5],
+  ['таймер на 1,5 часа', 90], ['таймер на 1.5 минуты', 1.5], ['напомни через 10 минут выключить плиту', 10], ['remind me in 5 minutes to call mom', 5]
+] as const)('длительность: %s', (s, minutes) => expect(matchIntent(s)).toEqual({ kind: 'timer', ms: minutes * 60_000 }))
+test.each(['поставь таймер на 7 часов утра', 'таймер на 5-10 минут', 'поставь таймер на 5-10 минут', 'set a timer for 7 hours pm', 'поставь таймер на 5 минут 2 яйца'])(
+  'неясное время переспрашивает: %s', s => expect(matchIntent(s)).toEqual({ kind: 'timerNeedsDuration' }))
+test.each(['сколько сейчас время', 'сколько время'])('время: %s', s => expect(matchIntent(s)).toEqual({ kind: 'time' }))
+test('номер версии не мешает сменить модель', () => expect(matchIntent('переключись на Haiku 5.5')).toEqual({ kind: 'switchModel', model: 'claude-haiku-5-5' }))

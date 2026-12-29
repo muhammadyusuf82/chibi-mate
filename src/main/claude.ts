@@ -105,6 +105,7 @@ export class ClaudeAi implements AiPort {
     const client = new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.anthropic.com', maxRetries: 1, timeout: 60_000, ...(this.#d.fetch && { fetch: this.#d.fetch }) })
     let input = 0
     let output = 0
+    let received = 0
     try {
       const stream = client.beta.messages.stream(buildRequest(r, model), { signal })
       for await (const e of stream) {
@@ -113,7 +114,10 @@ export class ClaudeAi implements AiPort {
           input = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
           output = u.output_tokens
         } else if (e.type === 'message_delta') output = e.usage.output_tokens
-        else if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') onText(e.delta.text)
+        else if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') {
+          received += e.delta.text.length
+          onText(e.delta.text)
+        }
       }
       const message = await stream.finalMessage()
       if (message.stop_reason === 'refusal') return { ok: false, reason: 'refused' }
@@ -121,7 +125,9 @@ export class ClaudeAi implements AiPort {
     } catch (error) {
       return { ok: false, reason: reasonOf(error) }
     } finally {
-      if (input + output > 0) usage.add(input + output)
+      // an interrupted answer never reports its output, yet it is paid for: about three characters a token
+      const spent = input + Math.max(output, Math.ceil(received / 3))
+      if (spent > 0) usage.add(spent)
     }
   }
 }
@@ -131,7 +137,7 @@ function reasonOf(error: unknown): AiFailure {
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) return 'bad-key'
   if (error instanceof Anthropic.RateLimitError) return 'rate-limit'
   if (error instanceof Anthropic.APIConnectionError) return 'offline'
-  if (error instanceof Anthropic.APIError) return error.status === 402 ? 'no-credit' : 'failed'
+  if (error instanceof Anthropic.APIError) return error.status === 402 || /credit balance/i.test(error.message) ? 'no-credit' : 'failed'
   // a connection that drops mid-stream surfaces as a plain network error
   return 'offline'
 }

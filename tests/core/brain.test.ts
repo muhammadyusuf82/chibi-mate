@@ -152,3 +152,17 @@ test('обиженного гладить бесполезно', () => {
   s.brain.pet()
   expect(s.cues()).toEqual(['refuse'])
 })
+
+test.each(['ну', 'Эй!', 'слушай', 'блин', 'um', 'hey', 'м', 'Хм.', 'Эй, Mate'])('просто оклик или шум «%s»: без AI и без влияния на настроение', async text => {
+  const s = setup()
+  const mood = s.brain.mood
+  await s.brain.hear(text)
+  expect(s.ask).not.toHaveBeenCalled()
+  expect(s.brain.mood).toBe(mood)
+  expect(s.done()).toHaveLength(1)
+})
+test('короткий ответ в разговоре доходит до AI', async () => {
+  const s = setup()
+  await s.brain.hear('да')
+  expect(s.ask).toHaveBeenCalled()
+})

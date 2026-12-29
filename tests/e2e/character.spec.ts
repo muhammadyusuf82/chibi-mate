@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { CUES } from '../../src/shared/types'
 import { launch, snapshot } from './launch'
@@ -51,4 +51,31 @@ test('первое наведение мыши не подвешивает пе�
   await app.close()
   expect(zone).toBe('body')
   expect(ms).toBeLessThan(200)
+})
+
+const opaque = async (app: ElectronApplication) => {
+  const { data } = await snapshot(app)
+  let n = 0
+  for (let i = 3; i < data.length; i += 4) if (data[i]! > 128) n++
+  return n
+}
+test('видеокарта забрала графику: персонаж возвращается сам', async () => {
+  const { app, companion } = await launch()
+  const canvas = companion.locator('canvas[data-ready]')
+  await expect(canvas).toBeAttached({ timeout: 15_000 })
+  await companion.evaluate(() => document.querySelector('canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext())
+  await expect.poll(() => opaque(app), { timeout: 3000 }).toBe(0)
+  await expect.poll(() => opaque(app), { timeout: 15_000 }).toBeGreaterThan(10_000)
+  await app.close()
+})
+test('на экране с другим масштабом картинка остаётся чёткой', async () => {
+  const { app, companion } = await launch()
+  await expect(companion.locator('canvas[data-ready]')).toBeAttached({ timeout: 15_000 })
+  await app.evaluate(async ({ BrowserWindow }) => {
+    const { debugger: d } = BrowserWindow.getAllWindows()[0]!.webContents
+    d.attach()
+    await d.sendCommand('Emulation.setDeviceMetricsOverride', { width: 320, height: 360, deviceScaleFactor: 3, mobile: false })
+  })
+  await expect.poll(() => companion.evaluate(() => [devicePixelRatio, document.querySelector('canvas')!.width])).toEqual([3, 960])
+  await app.close()
 })

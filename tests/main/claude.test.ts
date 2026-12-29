@@ -104,3 +104,20 @@ test('обрыв посреди ответа: сообщает и учитыва
 })
 test('Claude отказался отвечать', async () =>
   expect(await setup(() => ok([start, open, ...end('refusal', 0)])).ask()).toEqual({ ok: false, reason: 'refused' }))
+
+test('пустой баланс приходит и с кодом 400', async () => {
+  const body = { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }
+  const s = setup(() => new Response(JSON.stringify(body), { status: 400, headers: { 'content-type': 'application/json' } }))
+  expect(await s.ask()).toEqual({ ok: false, reason: 'no-credit' })
+})
+test('прерванный ответ тоже считается потраченным', async () => {
+  const s = setup(() => new Response(new ReadableStream({
+    async start(c) {
+      c.enqueue(new TextEncoder().encode(sse([start, open, text('а'.repeat(900))])))
+      await new Promise(f => setTimeout(f, 20))
+      c.error(new TypeError('terminated'))
+    }
+  }), { headers: { 'content-type': 'text/event-stream' } }))
+  await s.ask()
+  expect(s.usage.today()).toBeGreaterThanOrEqual(125 + 300)
+})

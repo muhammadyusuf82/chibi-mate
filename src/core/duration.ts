@@ -20,7 +20,15 @@ const UNITS: [RegExp, number][] = [
 const unitOf = (t: string) => UNITS.find(([re]) => re.test(t))?.[1]
 const isDigits = (t: string | undefined) => t !== undefined && /^\d{1,5}$/.test(t)
 
-export const isNumber = (t: string) => isDigits(t) || NUMBERS.has(t)
+/** Speech recognition writes "1,5"; tokens have no punctuation, so the fraction travels as "1p5". */
+export const markDecimals = (s: string) => s.replace(/(\d)[.,](?=\d)/g, '$1p')
+const decimal = (t: string) => (/^\d{1,5}p\d{1,3}$/.test(t) ? Number(t.replace('p', '.')) : null)
+
+export const isNumber = (t: string) => isDigits(t) || decimal(t) !== null || NUMBERS.has(t)
+export const isUnit = (t: string) => unitOf(t) !== undefined || t === 'полчаса' || t === 'полминуты'
+const JOINTS = ['и', 'с', 'and', 'a', 'an', 'half', 'половиной']
+/** Made of numbers and units only, whether or not it adds up. */
+export const isAboutTime = (t: string) => isNumber(t) || isUnit(t) || JOINTS.includes(t)
 
 /** "полтора часа", "1 hour 20 minutes", "5 минут" → milliseconds; null when it is not a duration at all. */
 export function parseDuration(tokens: string[]): number | null {
@@ -39,11 +47,16 @@ export function parseDuration(tokens: string[]): number | null {
     else if ((t === 'half' || t === 'половиной') && lastUnit) total += lastUnit / 2
     else if (t === 'half') value = 0.5
     else if (isDigits(t)) {
-      // speech recognition writes 1.5 as "1,5", which arrives here as two tokens
-      if (isDigits(tokens[i - 1]) && value !== null) value += Number(`0.${t}`)
-      else value = (value ?? 0) + Number(t)
-    } else if (NUMBERS.has(t)) value = (value ?? 0) + NUMBERS.get(t)!
-    else if (!['и', 'с', 'and', 'a', 'an'].includes(t)) return null
+      if (isDigits(tokens[i - 1])) return null // "5-10 минут"
+      value = (value ?? 0) + Number(t)
+    } else if (decimal(t) !== null) value = decimal(t)
+    else if (NUMBERS.has(t)) value = (value ?? 0) + NUMBERS.get(t)!
+    else if (!JOINTS.includes(t)) return null
+  }
+  // "час тридцать", "2 минуты 30": the last number is in the next smaller unit
+  if (value !== null && lastUnit > SECOND) {
+    total += value * (lastUnit / 60)
+    value = null
   }
   return lastUnit && value === null ? Math.round(total) : null
 }

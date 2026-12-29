@@ -15,6 +15,8 @@ import { TEST_MODE } from './window'
 if (!app.isPackaged && process.env.MATE_USER_DATA) app.setPath('userData', process.env.MATE_USER_DATA)
 
 registerScheme()
+// after a few graphics failures Chromium would refuse 3D to the page until a restart
+app.disableDomainBlockingFor3DAPIs()
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else void app.whenReady().then(start)
@@ -60,9 +62,14 @@ function allowOnlyMicrophone(companion: Companion): void {
 
 /** Test mode: no network and no key; repeats what it heard. */
 const cannedAi: AiPort = {
-  async ask(r, onText) {
+  async ask(r, onText, signal) {
     const text = process.env.MATE_TEST_AI ?? `Тестовый ответ: ${r.text}`
-    onText(text)
+    const pause = Number(process.env.MATE_TEST_AI_PAUSE ?? 0)
+    for (const piece of pause ? text.split(/(?<= )/) : [text]) {
+      if (pause) await new Promise(done => setTimeout(done, pause))
+      if (signal.aborted) break
+      onText(piece)
+    }
     return { ok: true, text }
   }
 }

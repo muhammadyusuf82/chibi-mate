@@ -1,11 +1,10 @@
 /**
- * Word lists for politeness. `stems` match from the start of a word only, minus `except`;
+ * Word lists for politeness. `stems` match from the start of a word only;
  * `words` match whole words; `phrases` match consecutive words.
  */
 export interface WordList {
   words: string[]
   stems?: string[]
-  except?: string[]
 }
 
 const list = (s: string) => s.trim().split(/\s+/)
@@ -130,16 +129,21 @@ export const APOLOGY = phrases(`
 /** Rude whoever it is aimed at. */
 export const SWEAR: WordList = {
   words: list(`
-    хер хера хером херу бля блять блядь сука суки суку сучка жопа жопу жопе жопой нахер похер
+    хули хер хера хером херу бля блять блядь сука суки суку сучка жопа жопу жопе жопой нахер похер
     crap bastard bastards cunt
   `),
   stems: list(`
-    хрен херн херов хуй хуе хуя хуи хули нахуй похуй похуи охуе охуи пизд спизд распизд отпизд
+    хрен херн херов хуй хуе хуя хуи нахуй похуй похуи охуе охуи пизд спизд распизд отпизд
     еба ебу еби ебл ебн заеб наеб выеб уеб отъеб долбоеб долбаеб проеб бляд
     говн дерьм мудак мудач мудил гандон гондон пидор пидар
     fuck motherfuck shit bullshit bitch asshole dumbass
-  `),
-  except: list('хулиган хулиганы хулигана хулиганов хулиганить хулиганка хулиганство')
+  `)
+}
+
+/** Swear words that name a person: said about the listener they are an insult, not just strong language. */
+export const NAME_CALLING: WordList = {
+  words: list('сука сучка говно дерьмо хуй хуесос уебок bastard cunt shit'),
+  stems: list('мудак мудил гандон гондон пидор пидар долбоеб долбаеб bitch asshole dumbass motherfucker')
 }
 
 /** Rude only when aimed at someone. */
@@ -181,7 +185,10 @@ export const RUDE_ORDERS = phrases(`
   i hate you
   you suck
 `)
-export const RUDE_ORDER_STEMS = list('заткн затыкн отвали отвянь проваливай завали сдохни отстань')
+/** Whole words: "отвалился интернет" and "завалил экзамен" are nobody's fault. */
+export const RUDE_ORDER_WORDS = new Set(list(`
+  заткнись заткнитесь затыкнись затыкнитесь отвали отвалите отвянь отвяньте проваливай проваливайте сдохни сдохните отстань отстаньте
+`))
 
 export const FILLERS = phrases(`
   ну
@@ -202,10 +209,28 @@ export const FILLERS = phrases(`
   tell me
 `)
 
-export const ADDRESS = new Set(list('ты you youre your'))
+/** A lone call or a sound the recogniser made of noise; there is nothing to think about. */
+export const CALLS = new Set(list('м мм ммм хм гм э ээ эм а о ой эй алло mate мейт мэйт мате m mm hm hmm eh oh ah uh um hey yo'))
+
+export const ADDRESS = new Set(list('ты you youre'))
 /** May stand between "you" and the insult without changing who it is about. */
 export const LINKS = new Set(list(`
   такой такая такое просто очень реально же и есть самый самая полный полная совсем какой какая как настоящий еще
   are re a an so such just really the is fucking very little absolute complete
 `))
 export const NEGATIONS = new Set(list('не ни not isnt arent never aint'))
+/** "Я не говорю, что ты дурак": the insult is denied from a distance. */
+export const DENIALS = phrases(`
+  не говорю
+  не говорил
+  не говорила
+  не сказал
+  не сказала
+  не думаю
+  не считаю
+  dont think
+  didnt say
+  dont mean
+  never said
+  not saying
+`)

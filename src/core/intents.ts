@@ -1,5 +1,5 @@
 import type { ModelId } from '../shared/types'
-import { isNumber, parseDuration } from './duration'
+import { isAboutTime, isNumber, isUnit, markDecimals, parseDuration } from './duration'
 import { isOnlySocial, readPoliteness, stripSocial } from './politeness'
 import { tokenize } from './text'
 
@@ -19,7 +19,7 @@ const MAX_TIMER = 24 * 3_600_000
 
 /** Each pattern must cover the whole phrase: extra words mean it is a real question for the AI. */
 const SIMPLE: [Simple, RegExp][] = [
-  ['time', /^(который( сейчас)? час|сколько( сейчас)? времени|время|what time is it|whats the time|the time)( сейчас| now| right now)?$/],
+  ['time', /^(который( сейчас)? час|сколько( сейчас)? врем(ени|я)|время|what time is it|whats the time|the time)( сейчас| now| right now)?$/],
   ['date', /^((какое|какой|какая)( сегодня| сейчас)? (число|день|дата)( недели)?( сегодня| сейчас)?|whats?( is)? (the date|todays date|the day)( today)?|what (day|date) is (it|today)( today)?)$/],
   ['howAreYou', /^(как( у тебя| твои)? дела|как( ты| поживаешь| настроение)|как ты( себя)?( чувствуешь| поживаешь)?|how are you( doing)?|hows it going)( сегодня| today)?$/],
   ['greet', /^(привет|приветик|здравствуй|здравствуйте|хай|доброе утро|добрый (день|вечер)|hi|hello|good (morning|afternoon|evening))( mate| мэйт| мейт| there)?$/],
@@ -43,7 +43,8 @@ const SWITCH = /^(?:переключись|переключи|переключи
 const SWITCH_LINKS = new Set('мне свою твою себе модель модели ai на to the your model claude клод клауд клода'.split(' '))
 
 const TIMER = /^(?:(?:поставь|поставить|заведи|запусти|включи|засеки|установи|set|start)(?: мне| me)? )?(?:(?:a |the )?(?:таймер|timer)|(?:a )?timer)(?: (?:на|через|for))?(?: (.+))?$/
-const TIMER_ORDER = /^(?:поставь|поставить|заведи|запусти|включи|засеки|установи|set|start) /
+const TIMER_ORDER = /^(?:поставь|поставить|заведи|запусти|включи|засеки|установи|напомни|set|start|remind) /
+const DAYTIME = new Set('утра дня вечера ночи am pm oclock'.split(' '))
 const REMIND = /^(?:засеки|напомни(?: мне)? через|remind me in|(?=\S+ (?:minute|second|hour) timer))(?: (.+?))?(?: timer)?$/
 const OPEN = /^(?:открой|открыть|запусти|запустить|open|launch|start|run)(?: мне| the)? (.+)$/
 const MODAL = /^(?:(?:ты )?(?:можешь|сможешь|не мог бы|мог бы|не могла бы|могла бы)(?: ты)?|(?:can|could|would|will) you) /
@@ -56,7 +57,7 @@ export function matchIntent(s: string): Intent | null {
     for (const kind of ['apology', 'thanks', 'praise'] as const) if (p.has(kind)) return { kind }
     return null
   }
-  const said = stripSocial(tokenize(s)).join(' ')
+  const said = stripSocial(tokenize(markDecimals(s))).join(' ')
   return match(said) ?? (HELLO.test(said) ? match(said.replace(HELLO, '')) : null)
 }
 
@@ -71,7 +72,7 @@ function match(said: string): Intent | null {
 function matchModel(p: string): Intent | null {
   const words = SWITCH.exec(p)?.[1]?.trim().split(' ')
   if (!words) return null
-  const rest = words.filter(w => !SWITCH_LINKS.has(w) && !/^\d+$/.test(w))
+  const rest = words.filter(w => !SWITCH_LINKS.has(w) && !isNumber(w))
   if (rest.length === 0) return words.some(w => /^(модел|model)/.test(w)) ? { kind: 'switchModel', model: null } : null
   const model = rest.length === 1 ? MODELS.find(([, re]) => re.test(rest[0]!))?.[0] : undefined
   return model ? { kind: 'switchModel', model } : null
@@ -83,9 +84,15 @@ function matchTimer(p: string): Intent | null {
   const tokens = m[1]?.split(' ') ?? []
   if (tokens.length === 0) return { kind: 'timerNeedsDuration' }
   let ms = parseDuration(tokens)
-  // after a clear order the rest may be cut off or beside the point: "поставь таймер на 5 минут, пожа"
-  if (TIMER_ORDER.test(p)) for (let n = tokens.length - 1; ms === null && n > 0; n--) ms = parseDuration(tokens.slice(0, n))
-  if (ms === null) return tokens.every(isNumber) ? { kind: 'timerNeedsDuration' } : null
+  if (ms === null && TIMER_ORDER.test(p) && tokens.some(isUnit)) {
+    // after a clear order the rest may be cut off or beside the point: "поставь таймер на 5 минут, пожа";
+    // but if it says something about time, asking again is better than a wrong timer
+    const end = tokens.findLastIndex(isUnit) + 1
+    const tail = tokens.slice(end)
+    if (!tail.some(w => isNumber(w) || DAYTIME.has(w))) ms = parseDuration(tokens.slice(0, end))
+    if (ms === null) return { kind: 'timerNeedsDuration' }
+  }
+  if (ms === null) return tokens.every(isAboutTime) ? { kind: 'timerNeedsDuration' } : null
   return ms >= 1000 && ms <= MAX_TIMER ? { kind: 'timer', ms } : { kind: 'timerNeedsDuration' }
 }
 
