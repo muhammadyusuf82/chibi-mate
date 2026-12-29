@@ -1,4 +1,5 @@
-import { Gesture, type GestureEvent } from '../../src/renderer/companion/gesture'
+import { Gesture } from '../../src/renderer/companion/gesture'
+import type { GestureEvent } from '../../src/shared/bridge'
 
 const run = (f: (g: Gesture) => void) => { const e: GestureEvent[] = []; f(new Gesture(x => e.push(x))); return e }
 test('клик', () => expect(run(g => { g.down(0, 0, 0); g.up(200) })).toEqual(['click']))

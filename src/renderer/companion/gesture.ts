@@ -1,4 +1,5 @@
-export type GestureEvent = 'click' | 'dragStart' | 'dragEnd' | 'talkStart' | 'talkEnd'
+import type { GestureEvent } from '../../shared/bridge'
+
 
 const DRAG_DISTANCE = 6
 const HOLD_MS = 350
