@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Settings as Values, SettingsView, SpeechState } from '../../shared/settings'
 import type { ModelId } from '../../shared/types'
 
@@ -11,7 +11,12 @@ const number = new Intl.NumberFormat('ru-RU')
 
 export function Settings() {
   const [view, setView] = useState<SettingsView | null>(null)
-  const refresh = useCallback(async () => setView(await window.settings.get()), [])
+  const latest = useRef(0)
+  const refresh = useCallback(async () => {
+    const asked = ++latest.current
+    const fresh = await window.settings.get()
+    if (asked === latest.current) setView(fresh) // otherwise something newer is on its way
+  }, [])
   useEffect(() => {
     void refresh()
     // tokens are spent while the window stays open
@@ -22,6 +27,8 @@ export function Settings() {
   if (!view) return null
 
   const set = async (change: Partial<Values>) => {
+    latest.current++
+    setView({ ...view, ...change }) // shown at once, saved a moment later
     await window.settings.set(change)
     await refresh()
   }
