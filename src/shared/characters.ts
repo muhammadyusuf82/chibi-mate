@@ -1,11 +1,14 @@
-import { CHARACTERS, type Character, type Settings } from './settings'
+import { CHARACTERS, type Character, type FigureId, type Settings } from './settings'
 
 /** A character the user has made: its folder is called the same. */
 export const OWN_ID = /^u-[0-9a-f]{8}$/
 export type OwnId = `u-${string}`
 export type CharacterId = Character | OwnId
-/** Who can be on the screen; '3d' is the 3D figure. */
-export type Who = CharacterId | '3d'
+export const FIGURE_WHO = { boy: '3d-boy', girl: '3d' } as const satisfies Record<FigureId, string>
+export type Who3d = (typeof FIGURE_WHO)[FigureId]
+/** Who can be on the screen. */
+export type Who = CharacterId | Who3d
+export const is3d = (who: Who): who is Who3d => who === '3d' || who === '3d-boy'
 
 export const TEMPERS = ['calm', 'normal', 'touchy'] as const
 /** How hard rudeness hits. */
@@ -27,11 +30,12 @@ export interface Name { ru: string; en: string }
 export interface Persona extends Profile { name: Name }
 
 const plain = { about: '', temper: 'normal' as const }
-export const BUILT_IN: Record<Character | '3d', Persona> = {
+export const BUILT_IN: Record<Character | Who3d, Persona> = {
   hat: { ...plain, name: { ru: 'Пом-Пом', en: 'Pom-Pom' }, voice: 1 },
   horns: { ...plain, name: { ru: 'Дань Хэн', en: 'Dan Heng' }, voice: 8 },
   green: { ...plain, name: { ru: 'Анакса', en: 'Anaxa' }, voice: 9 },
-  '3d': { ...plain, name: { ru: 'Мейт', en: 'Mate' }, voice: 0 }
+  '3d-boy': { ...plain, name: { ru: 'Мейт', en: 'Mate' }, voice: 6 },
+  '3d': { ...plain, name: { ru: 'Мия', en: 'Mia' }, voice: 0 }
 }
 
 /** The occasions a picture can be chosen for. */
@@ -48,9 +52,10 @@ export interface Draft { name: string; pictures: Uint8Array[]; slots: Slots }
 /** One entry of the character list in the settings. */
 export interface Card extends Profile { who: Who; name: string; picture: string | null; own: boolean }
 
-/** Who is on the screen: the chosen flat character, another one if it is gone, or the 3D figure. */
-export function whoIs({ look, character }: Pick<Settings, 'look' | 'character'>, present: readonly CharacterId[] = CHARACTERS): Who {
-  if (look !== '2d') return '3d'
-  return present.includes(character) ? character : present[0] ?? '3d'
+/** Who is on the screen: the chosen flat character, another one if it is gone, or a 3D figure. */
+export function whoIs({ look, character, figure }: Pick<Settings, 'look' | 'character' | 'figure'>, present: readonly CharacterId[] = CHARACTERS): Who {
+  const solid = FIGURE_WHO[figure]
+  if (look !== '2d') return solid
+  return present.includes(character) ? character : present[0] ?? solid
 }
-export const choiceOf = (who: Who): Partial<Settings> => (who === '3d' ? { look: '3d' } : { look: '2d', character: who })
+export const choiceOf = (who: Who): Partial<Settings> => (is3d(who) ? { look: '3d', figure: who === '3d' ? 'girl' : 'boy' } : { look: '2d', character: who })

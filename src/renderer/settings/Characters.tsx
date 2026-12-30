@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { choiceOf, MAX_ABOUT, VOICES, type Card, type OwnId, type Profile, type Temper, type Who } from '../../shared/characters'
+import { choiceOf, is3d, MAX_ABOUT, VOICES, type Card, type OwnId, type Profile, type Temper, type Who } from '../../shared/characters'
 import type { Settings, SettingsView } from '../../shared/settings'
 import { playClip } from '../companion/player'
 import { Picture, Plus } from '../icons'
@@ -38,7 +38,7 @@ export function Characters({ view, me, anyKey, onChoose, onProfile, onEdit, onMi
             <span>Добавить</span>
           </button>
         </div>
-        <p className="hint">{me.who === '3d' ? 'Гуляет по панели задач, его можно поднять и уронить.' : 'Меняет картинки по настроению и разговору. Мышкой двигается влево и вправо.'}</p>
+        <p className="hint">{is3d(me.who) ? 'Гуляет по панели задач, можно поднять и уронить.' : 'Меняет картинки по настроению и разговору. Мышкой двигается влево и вправо.'}</p>
         {me.own && <Own key={me.who} me={me} onEdit={() => onEdit(me.who as OwnId)} />}
       </fieldset>
       <Nature key={me.who} me={me} anyKey={anyKey} onProfile={onProfile} onMind={onMind} />

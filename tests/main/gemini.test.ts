@@ -1,5 +1,5 @@
 import type { ModelId } from '../../src/shared/models'
-import { assistant, failure, stream, type Respond } from './assistantSetup'
+import { assistant, failure, inTurn, stream, tools, type Respond } from './assistantSetup'
 
 const KEY = 'AQ.secret-1234567890abcdef'
 const setup = (respond: Respond, o: { model?: ModelId } = {}) => assistant(respond, { key: KEY, model: 'gemini-3.5-flash-lite', ...o })
@@ -54,4 +54,37 @@ test('ошибка в потоке, блокировка и обрыв', async (
   expect(await setup(() => error('quota_exceeded')).ask()).toEqual({ ok: false, reason: 'quota' })
   expect(await setup(() => error('api_error')).ask()).toEqual({ ok: false, reason: 'failed' })
   expect(await setup(() => stream([delta('Нача')], { cut: true })).ask()).toEqual({ ok: false, reason: 'offline' })
+})
+
+describe('инструменты', () => {
+  const begin = (index: number, step: object) => ({ event_type: 'step.start', index, step })
+  const part = (index: number, d: object) => ({ event_type: 'step.delta', index, delta: d })
+  const wants = { event_type: 'interaction.completed', interaction: { status: 'requires_action', usage: { total_input_tokens: 10, total_output_tokens: 5 } } }
+
+  test('шаги собираются из кусочков и возвращаются вместе с подписями', async () => {
+    const { box, deeds } = tools()
+    const s = setup(inTurn(stream([
+      begin(0, { type: 'thought' }), part(0, { type: 'thought_signature', signature: 'S1' }),
+      begin(1, { type: 'function_call', id: 'f1', name: 'play_on_youtube', arguments: {}, signature: 'S2' }),
+      part(1, { type: 'arguments_delta', arguments: '{"query":' }), part(1, { type: 'arguments_delta', arguments: '"Rihanna"}' }), wants
+    ]), stream([begin(0, { type: 'model_output' }), part(0, { type: 'text', text: 'Включила.' }), completed])))
+    expect(await s.ask({ tools: box })).toEqual({ ok: true, text: 'Включила.' })
+    expect(deeds).toEqual([{ kind: 'play', query: 'Rihanna' }])
+    expect(s.sent(1).input).toEqual([
+      { type: 'user_input', content: [{ type: 'text', text: 'Почему?' }] },
+      { type: 'thought', signature: 'S1' },
+      { type: 'function_call', id: 'f1', name: 'play_on_youtube', arguments: { query: 'Rihanna' }, signature: 'S2' },
+      { type: 'function_result', name: 'play_on_youtube', call_id: 'f1', result: [{ type: 'text', text: 'Done.' }] }
+    ])
+    expect(s.sent(1).tools).toEqual(s.sent(0).tools)
+    expect(s.sent(0).tools).toContainEqual({ type: 'google_search' })
+  })
+  test('поиск делает ответ свежим', async () => {
+    const s = setup(() => stream([begin(0, { type: 'google_search_call', id: 'g' }), part(0, { type: 'google_search_call', arguments: { queries: ['x'] }, signature: 'S' }), begin(1, { type: 'model_output' }), part(1, { type: 'text', text: 'По данным IGN, восемь.' }), completed]))
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'По данным IGN, восемь.', fresh: true })
+  })
+  test('бесплатный поиск кончился: отвечает без него', async () => {
+    const s = setup(inTurn(failure(429, { error: { code: 'quota_exceeded' } }), stream([part(1, { type: 'text', text: 'Да.' }), completed])))
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'Да.' })
+  })
 })

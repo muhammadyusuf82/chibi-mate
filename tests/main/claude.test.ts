@@ -1,7 +1,7 @@
 import { buildRequest } from '../../src/main/ai/claude'
 import type { ModelId } from '../../src/shared/models'
 import type { MoodLevel } from '../../src/shared/types'
-import { assistant, question, type Respond } from './assistantSetup'
+import { assistant, inTurn, question, tools, type Respond } from './assistantSetup'
 
 const KEY = 'sk-ant-secret-123456'
 
@@ -107,4 +107,53 @@ test('прерванный ответ тоже считается потраче
   }), { headers: { 'content-type': 'text/event-stream' } }))
   await s.ask()
   expect(s.usage.today()).toBeGreaterThanOrEqual(125 + 300)
+})
+
+describe('инструменты', () => {
+  const at = (index: number, content_block: object) => ({ type: 'content_block_start', index, content_block })
+  const d = (index: number, delta: object) => ({ type: 'content_block_delta', index, delta })
+  const stop = (index: number) => ({ type: 'content_block_stop', index })
+  const finish = (stop_reason: string) => [{ type: 'message_delta', delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 10 } }, { type: 'message_stop' }]
+  const wantsVideo = () => ok([start,
+    at(0, { type: 'thinking', thinking: '', signature: '' }), d(0, { type: 'signature_delta', signature: 'SIG' }), stop(0),
+    at(1, { type: 'text', text: '' }), d(1, { type: 'text_delta', text: 'Ищу.' }), stop(1),
+    at(2, { type: 'tool_use', id: 'tu_1', name: 'play_on_youtube', input: {} }), d(2, { type: 'input_json_delta', partial_json: '{"query":"Riha' }), d(2, { type: 'input_json_delta', partial_json: 'nna"}' }), stop(2),
+    ...finish('tool_use')])
+  const answer = (s: string) => ok([start, open, text(s), ...end('end_turn', 10)])
+
+  test('делает и рассказывает; размышления возвращаются нетронутыми', async () => {
+    const { box, deeds } = tools()
+    const s = setup(inTurn(wantsVideo(), answer('Включила.')))
+    expect(await s.ask({ tools: box })).toMatchObject({ ok: true, text: 'Ищу. Включила.' })
+    expect(deeds).toEqual([{ kind: 'play', query: 'Rihanna' }])
+    const { messages, tools: offered } = s.sent(1)
+    expect(messages.at(-2)).toMatchObject({ role: 'assistant', content: [{ type: 'thinking', signature: 'SIG' }, { type: 'text', text: 'Ищу.' }, { type: 'tool_use', id: 'tu_1', input: { query: 'Rihanna' } }] })
+    expect(messages.at(-1)).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: 'Done.' }] })
+    expect(messages.slice(0, -2)).toEqual(s.sent(0).messages)
+    expect(offered).toContainEqual({ type: 'web_search_20260318', name: 'web_search', max_uses: 2, allowed_callers: ['direct'] })
+    expect(s.usage.today()).toBe(2 * 135)
+  })
+  test('без разрешения на интернет поиска нет', async () => {
+    const s = setup(() => answer('x'))
+    await s.ask({ tools: tools(false).box })
+    expect(JSON.stringify(s.sent(0).tools)).not.toContain('web_search')
+    expect(s.sent(0).tools.length).toBeGreaterThan(5)
+  })
+  test('ответ из интернета помечен свежим, пауза сервера не конец ответа', async () => {
+    const searching = ok([start, at(0, { type: 'server_tool_use', id: 'st', name: 'web_search', input: {} }), stop(0), ...finish('pause_turn')])
+    const s = setup(inTurn(searching, answer('По данным IGN, восемь из десяти.')))
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'По данным IGN, восемь из десяти.', fresh: true })
+    expect(s.sent(1).messages.at(-1)).toMatchObject({ role: 'assistant' })
+  })
+  test('поиск запрещён в кабинете: отвечает без него, а не ругает ключ', async () => {
+    const off = () => new Response(JSON.stringify({ type: 'error', error: { type: 'permission_error', message: 'Web search is not enabled for this organization.' } }), { status: 403, headers: { 'x-should-retry': 'false' } })
+    const s = setup(inTurn(off(), answer('Да.')))
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'Да.' })
+    expect(JSON.stringify(s.sent(1).tools)).not.toContain('web_search')
+  })
+  test('бесконечно просить инструменты нельзя', async () => {
+    const s = setup(wantsVideo)
+    await s.ask({ tools: tools().box })
+    expect(s.fetch.mock.calls.length).toBe(5)
+  })
 })

@@ -1,33 +1,92 @@
 import type { AiFailure } from '../../core/brain'
-import type { Ask, AskProvider } from './assistant'
+import type { Ask, Offer, OpenDialogue, ToolCall } from './assistant'
 import { askOverHttp, type Step } from './http'
-import { moodLine, personaFor } from './persona'
+import { momentLine, personaFor } from './persona'
 
-export const askGemini: AskProvider = (r, c) => {
-  const onEvent = (e: any): Step => {
-    if (e.event_type === 'step.delta') return e.delta.type === 'text' ? { text: e.delta.text } : null
-    if (e.event_type === 'error') return { end: { ok: false, reason: reasonOf(0, JSON.stringify(e.error)) } }
-    if (e.event_type !== 'interaction.completed') return null
-    const u = e.interaction.usage
-    if (u) {
-      c.spent.input = u.total_input_tokens ?? c.spent.input
-      c.spent.output = (u.total_output_tokens ?? 0) + (u.total_thought_tokens ?? 0)
-    }
-    return { end: e.interaction.status === 'failed' ? { ok: false, reason: 'failed' } : { ok: true, text: '' } }
+const toolsOf = ({ specs, web }: Offer): object[] => [
+  ...specs.map(({ name, description, parameters: { additionalProperties: _, ...parameters } }) => ({ type: 'function', name, description, parameters })),
+  ...(web ? [{ type: 'google_search' }] : [])
+]
+
+type GeminiStep = Record<string, any> & { type: string }
+
+/** The stream brings a step in pieces, and it has to go back whole, signatures included. */
+class Steps {
+  #all = new Map<number, { step: GeminiStep; json: string }>()
+
+  start(index: number, step: GeminiStep): void { this.#all.set(index, { step: { ...step }, json: '' }) }
+
+  add(index: number, { type, ...d }: Record<string, any>): void {
+    const at = this.#all.get(index)
+    if (!at) return
+    if (type === 'arguments_delta') at.json += d.arguments ?? ''
+    else if (type === 'text') {
+      const last = at.step.content?.at(-1)
+      if (last?.type === 'text') last.text += d.text
+      else at.step.content = [...(at.step.content ?? []), { type: 'text', text: d.text }]
+    } else if (type === 'thought_summary') at.step.summary = [...(at.step.summary ?? []), d.content]
+    else Object.assign(at.step, d)
   }
-  return askOverHttp({
-    url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
-    headers: { 'x-goog-api-key': c.apiKey },
-    body: {
-      model: c.model,
-      system_instruction: `${personaFor('gemini', r)}\n\n${moodLine(r.mood)}`,
-      input: withHistory(r),
-      generation_config: { thinking_level: 'low', max_output_tokens: 4000 },
-      stream: true,
-      store: false
-    },
-    onEvent, reasonOf
-  }, c)
+
+  finish(): GeminiStep[] {
+    return [...this.#all].sort(([a], [b]) => a - b).map(([, { step, json }]) => {
+      if (!json) return step
+      try { return { ...step, arguments: JSON.parse(json) } } catch { return step }
+    })
+  }
+}
+
+export const gemini: OpenDialogue = (r, model, offer) => {
+  const tools = toolsOf(offer)
+  const system = `${personaFor('gemini', r, { hands: offer.specs.length > 0, web: offer.web })}\n\n${momentLine(r.mood)}`
+  const question = withHistory(r)
+  const since: object[] = []
+  return {
+    give: results => { since.push(...results.map(({ call, text }) => ({ type: 'function_result', name: call.name, call_id: call.id, result: [{ type: 'text', text }] }))) },
+    async round(c) {
+      const steps = new Steps()
+      const onEvent = (e: any): Step => {
+        switch (e.event_type) {
+          case 'step.start':
+            steps.start(e.index, e.step)
+            if (e.step.type !== 'model_output') c.onPause()
+            return null
+          case 'step.delta':
+            steps.add(e.index, e.delta)
+            return e.delta.type === 'text' ? { text: e.delta.text } : null
+          case 'error': return { end: { ok: false, reason: reasonOf(0, JSON.stringify(e.error)) } }
+          case 'interaction.completed': {
+            const u = e.interaction.usage
+            if (u) {
+              c.spent.input = u.total_input_tokens ?? c.spent.input
+              c.spent.output = (u.total_output_tokens ?? 0) + (u.total_thought_tokens ?? 0)
+            }
+            return { end: e.interaction.status === 'failed' ? { ok: false, reason: 'failed' } : { ok: true } }
+          }
+          default: return null
+        }
+      }
+      const end = await askOverHttp({
+        url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+        headers: { 'x-goog-api-key': c.apiKey },
+        body: {
+          model,
+          system_instruction: system,
+          input: since.length ? [{ type: 'user_input', content: [{ type: 'text', text: question }] }, ...since] : question,
+          ...(tools.length > 0 && { tools }),
+          generation_config: { thinking_level: 'low', max_output_tokens: 4000 },
+          stream: true,
+          store: false
+        },
+        onEvent, reasonOf
+      }, c)
+      if (!end.ok) return end
+      const all = steps.finish()
+      since.push(...all)
+      const calls: ToolCall[] = all.flatMap(s => (s.type === 'function_call' ? [{ id: s.id, name: s.name, args: s.arguments }] : []))
+      return { ok: true, calls, searched: all.some(s => s.type === 'google_search_call') }
+    }
+  }
 }
 
 /**

@@ -2,21 +2,24 @@ import { cheapestOf, modelName, modelsOf, PROVIDER_NAMES, providerOf, PROVIDERS,
 import type { Name, Persona } from '../shared/characters'
 import type { CharacterCue, Lang, MoodLevel, Turn } from '../shared/types'
 import { isCacheable, type AnswerCache } from './answerCache'
+import { perform, type Deed, type PcPort } from './deeds'
 import { formatDuration } from './duration'
 import { isWhim, matchIntent, type Intent } from './intents'
 import { hear, moodLevel, pet, refuses, tire, type MoodState } from './mood'
 import { isOnlyCall, isOnlySocial, readPoliteness } from './politeness'
 import { reply, type ReplyKey } from './replies'
 import { detectLang, tokenize } from './text'
+import { toolbox, type Toolbox } from './tools'
 
 export type AiFailure =
   | 'no-key' | 'bad-key' | 'no-credit' | 'rate-limit' | 'quota' | 'no-model' | 'region'
   | 'offline' | 'refused' | 'daily-limit' | 'failed'
-export type AiResult = { ok: true; text: string } | { ok: false; reason: AiFailure }
+/** `fresh`: found on the internet just now, so not worth keeping. */
+export type AiResult = { ok: true; text: string; fresh?: boolean } | { ok: false; reason: AiFailure }
 
 export interface AiPort {
   ask(
-    r: { text: string; lang: Lang; mood: MoodLevel; name: Name; about: string; history: Turn[] },
+    r: { text: string; lang: Lang; mood: MoodLevel; name: Name; about: string; history: Turn[]; tools: Toolbox },
     onText: (delta: string) => void,
     signal: AbortSignal
   ): Promise<AiResult>
@@ -25,10 +28,10 @@ export interface AiPort {
 export interface ActionPort {
   startTimer(ms: number): void
   cancelTimers(): number
-  openApp(name: string): Promise<'opened' | 'not-found'>
   getModel(): ModelId
   setModel(m: ModelId): void
   hasKey(p: Provider): boolean
+  pc: PcPort
   /** Who is on the screen. */
   getPersona(): Pick<Persona, 'name' | 'about' | 'temper'>
 }
@@ -107,12 +110,12 @@ export class Brain {
     if (rude) this.#cue('hurt')
     if (isOnlySocial(text, called) && rude) return this.#say(signals.has('insult') ? 'insulted' : 'swearing', t)
     const intent = matchIntent(text, called)
-    if (intent) return this.#act(intent, t)
+    if (intent) return this.#act(intent, t, run.signal)
     if (isOnlySocial(text, called)) return this.#say('listening', t)
     return this.#think(text, t, run.signal)
   }
 
-  async #act(i: Intent, t: Turnaround): Promise<void> {
+  async #act(i: Intent, t: Turnaround, signal: AbortSignal): Promise<void> {
     const { actions, now, random } = this.#d
     if (isWhim(i) && refuses(t.level, t.polite, random)) {
       this.#cue('refuse')
@@ -129,11 +132,12 @@ export class Brain {
         return this.#say('timer', t, { duration: formatDuration(i.ms, t.lang) })
       case 'cancelTimer':
         return this.#say(actions.cancelTimers() > 0 ? 'timerCancelled' : 'noTimers', t)
-      case 'openApp': {
-        const result = await actions.openApp(i.name)
-        if (t.current()) this.#say(result === 'opened' ? 'opened' : 'appNotFound', t, { name: i.name })
-        return
-      }
+      case 'search':
+        // whoever can answer aloud does not send the user off to read
+        if (actions.pc.allowed('internet') && actions.hasKey(providerOf(actions.getModel()))) return this.#think(i.query, t, signal)
+        return this.#do(i, t)
+      case 'openApp': case 'play': case 'media': case 'system': case 'calc':
+        return this.#do(i, t)
       case 'switchModel':
         if (!i.model) return this.#say('modelOptions', t, options(actions.getModel()))
         return this.#switchTo(i.model, t)
@@ -163,6 +167,12 @@ export class Brain {
     }
   }
 
+  async #do(d: Deed, t: Turnaround): Promise<void> {
+    if (d.kind === 'play') this.#cue('think') // finding the video takes a second
+    const { key, vars } = await perform(d, this.#d.actions.pc, t.lang)
+    if (t.current()) this.#say(key, t, vars)
+  }
+
   #switchTo(model: ModelId, t: Turnaround): void {
     const { actions } = this.#d
     const provider = providerOf(model)
@@ -178,7 +188,8 @@ export class Brain {
     // somebody else, or somebody changed: old answers would set the wrong tone
     if (now() - this.#historyAt > HISTORY_TTL || nature !== this.#historyOf) this.#history = []
     this.#historyOf = nature
-    const scope = `${model}|${nature}`
+    const web = actions.pc.allowed('internet')
+    const scope = `${model}|${nature}${web ? '|web' : ''}`
 
     const known = cache.get(text, now(), scope)
     if (known !== null) {
@@ -186,9 +197,32 @@ export class Brain {
       return this.#d.emit({ type: 'done', text: known, lang: detectLang(known), source: 'cache' })
     }
 
+    if (!actions.hasKey(providerOf(model)) && isQuestion(text) && actions.pc.allowed('sites')) {
+      const { ok } = await perform({ kind: 'search', query: text }, actions.pc, t.lang)
+      if (t.current()) this.#say(ok ? 'searchInstead' : 'no-key', t, { provider: PROVIDER_NAMES[providerOf(model)] })
+      return
+    }
+
     this.#cue('think')
-    let talking = false
-    const result = await ai.ask({ text, lang: t.lang, mood: t.level, name, about, history: this.#history }, delta => {
+    let talking = false, acted = false, did = false
+    const tools = toolbox({
+      // a new phrase has been said meanwhile: nothing more may happen for the old one
+      perform: async d => {
+        if (!t.current()) return { key: 'deedFailed', vars: {}, ok: false }
+        const outcome = await perform(d, actions.pc, 'en')
+        did ||= outcome.ok
+        return outcome
+      },
+      startTimer: ms => { if (t.current()) actions.startTimer(ms) },
+      cancelTimers: () => (t.current() ? actions.cancelTimers() : 0),
+      switchModel: m => {
+        if (!t.current()) return 'Not done.'
+        actions.setModel(m)
+        const p = providerOf(m)
+        return actions.hasKey(p) ? `Done: from the next question on ${modelName(m)} answers.` : `Done, but there is no ${PROVIDER_NAMES[p]} key yet; the user has to add it in the settings.`
+      }
+    }, web, () => { acted = true })
+    const result = await ai.ask({ text, lang: t.lang, mood: t.level, name, about, history: this.#history, tools }, delta => {
       if (!t.current()) return
       if (!talking) { talking = true; this.#cue('talk') }
       this.#d.emit({ type: 'text', delta })
@@ -197,9 +231,9 @@ export class Brain {
 
     if (!result.ok) return this.#say(result.reason, t, { provider: PROVIDER_NAMES[providerOf(model)], model: modelName(model) })
     const answer = result.text.trim()
-    if (!answer) return this.#say('failed', t, { provider: PROVIDER_NAMES[providerOf(model)] })
+    if (!answer) return this.#say(did ? 'mediaDone' : 'failed', t, { provider: PROVIDER_NAMES[providerOf(model)] })
     const good = t.level !== 'grumpy' && t.level !== 'offended'
-    if (this.#history.length === 0 && good && isCacheable(text)) cache.put(text, answer, now(), scope)
+    if (this.#history.length === 0 && good && !acted && !result.fresh && isCacheable(text)) cache.put(text, answer, now(), scope)
     this.#remember(text, answer)
     this.#d.emit({ type: 'done', text: answer, lang: detectLang(answer), source: 'ai' })
   }
@@ -216,6 +250,13 @@ export class Brain {
   #say(key: ReplyKey, t: Turnaround, vars: Record<string, string> = {}): void {
     this.#d.emit({ type: 'done', text: reply(key, t.lang, t.level, this.#d.random, vars), lang: t.lang, source: 'local', key })
   }
+}
+
+const QUESTION = /^(?:а |и |ну |скажи |and |so )*(?:кто|что|чем|чего|кому|кого|о чем|где|куда|откуда|когда|почему|зачем|как|какой|какая|какое|какие|каков|сколько|правда ли|есть ли|who|whos|what|whats|where|when|why|how|which|whose|is|are|was|were|does|do|did|can|will|tell me about|расскажи о|расскажи про) /
+/** Clearly a question, and long enough to be worth a search; a stray remark must not open the browser. */
+const isQuestion = (s: string): boolean => {
+  const t = tokenize(s)
+  return t.length >= 3 && QUESTION.test(`${t.join(' ')} `)
 }
 
 /** A short fingerprint; answers given in one manner must not be repeated in another. */

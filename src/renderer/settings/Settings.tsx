@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Settings as Values, SettingsView, SpeechState } from '../../shared/settings'
-import { whoIs, type OwnId, type Profile, type Who } from '../../shared/characters'
+import { is3d, whoIs, type OwnId, type Profile, type Who } from '../../shared/characters'
 import type { MoodLevel } from '../../shared/types'
-import { Face, Sound, Spark } from '../icons'
+import { Face, Hand, Sound, Spark } from '../icons'
+import { Access } from './Access'
 import { Characters, Portrait } from './Characters'
 import { Editor } from './Editor'
 import { Limit, Minds, Section } from './Minds'
 
-const TABS = [['who', 'Персонаж', Face], ['mind', 'Ум', Spark], ['sound', 'Звук', Sound]] as const
+const TABS = [['who', 'Персонаж', Face], ['mind', 'Ум', Spark], ['access', 'Доступ', Hand], ['sound', 'Звук', Sound]] as const
 type Tab = (typeof TABS)[number][0]
 
 const MOODS: Record<MoodLevel, string> = {
@@ -38,7 +39,7 @@ export function Settings() {
   const set = async (change: Partial<Values>) => {
     latest.current++
     const next = { ...view, ...change }
-    const flat = view.cast.flatMap(c => (c.who === '3d' ? [] : [c.who]))
+    const flat = view.cast.flatMap(c => (is3d(c.who) ? [] : [c.who]))
     setView({ ...next, who: whoIs(next, flat) }) // shown at once, saved a moment later
     await window.settings.set(change)
     await refresh()
@@ -85,6 +86,7 @@ export function Settings() {
           <Minds view={view} onModel={model => void set({ model })} onKey={refresh} />
           <Limit value={view.dailyTokenLimit} spent={view.tokensToday} onSave={dailyTokenLimit => void set({ dailyTokenLimit })} />
         </>}
+        {tab === 'access' && <Access allow={view.allow} onChange={allow => void set({ allow })} />}
         {tab === 'sound' && (
           <Section title="Звук">
             <Microphone value={view.micDeviceId} onChange={micDeviceId => void set({ micDeviceId })} />

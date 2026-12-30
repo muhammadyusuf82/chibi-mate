@@ -1,5 +1,5 @@
 import type { ModelId } from '../../src/shared/models'
-import { assistant, failure, stream, type Respond } from './assistantSetup'
+import { assistant, failure, inTurn, stream, tools, type Respond } from './assistantSetup'
 
 const KEY = 'sk-proj-secret-1234567890abcdef'
 const setup = (respond: Respond, o: { key?: string | null; model?: ModelId; limit?: number } = {}) =>
@@ -77,4 +77,46 @@ test('прерванный пользователем запрос остана�
   const s = setup(() => { stop.abort(); throw new DOMException('aborted', 'AbortError') })
   expect(await s.ask({}, stop.signal)).toEqual({ ok: false, reason: 'failed' })
   expect(s.fetch).toHaveBeenCalledTimes(1)
+})
+
+describe('инструменты', () => {
+  const item = (o: object) => ({ type: 'response.output_item.done', item: o })
+  const reasoning = { type: 'reasoning', id: 'rs', summary: [], encrypted_content: 'ENC' }
+  const call = { type: 'function_call', id: 'fc', call_id: 'c1', name: 'play_on_youtube', arguments: '{"query":"Rihanna"}' }
+
+  test('делает и рассказывает; прежние шаги возвращаются целиком', async () => {
+    const { box, deeds } = tools()
+    const s = setup(inTurn(stream([item(reasoning), item(call), completed]), stream([delta('Включила.'), completed])))
+    expect(await s.ask({ tools: box })).toEqual({ ok: true, text: 'Включила.' })
+    expect(deeds).toEqual([{ kind: 'play', query: 'Rihanna' }])
+    expect(s.sent(1).input).toEqual([...s.sent(0).input, reasoning, call, { type: 'function_call_output', call_id: 'c1', output: 'Done.' }])
+    expect(s.usage.today()).toBe(280)
+  })
+  test('описания подходят строгому режиму', async () => {
+    const s = setup(() => stream([completed]))
+    await s.ask({ tools: tools().box })
+    expect(s.sent(0).tools).toContainEqual({ type: 'web_search', search_context_size: 'low' })
+    for (const f of s.sent(0).tools.filter((x: any) => x.type === 'function')) {
+      expect(f).toMatchObject({ strict: true, parameters: { type: 'object', additionalProperties: false } })
+      expect(f.parameters.required ?? []).toEqual(Object.keys(f.parameters.properties))
+      expect(JSON.stringify(f)).not.toMatch(/m(in|ax)Length/)
+    }
+  })
+  test('ссылки из ответа не читаются вслух', async () => {
+    const s = setup(() => stream([item({ type: 'web_search_call', id: 'ws' }), delta('По данным IGN, восемь ([ign.c'), delta('om](https://ign.com/a?b=(1))). Вот'), delta(' [сайт](https://x.y), и всё (почти).'), completed]))
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'По данным IGN, восемь. Вот сайт, и всё (почти).', fresh: true })
+    expect(s.seen.join('')).toBe('По данным IGN, восемь. Вот сайт, и всё (почти).')
+  })
+  test('кривые аргументы не роняют ответ', async () => {
+    const s = setup(inTurn(stream([item({ ...call, arguments: '{"que' }), completed]), stream([delta('Не вышло.'), completed])))
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'Не вышло.' })
+    expect(s.sent(1).input.at(-1).output).toMatch(/^Not done/)
+  })
+  test('сервис не принял инструменты: сначала без поиска, потом совсем без них', async () => {
+    const s = setup(inTurn(failure(400, {}), failure(400, {}), stream([delta('Да.'), completed])))
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'Да.' })
+    expect(JSON.stringify(s.sent(1).tools)).not.toContain('web_search')
+    expect(s.sent(2)).not.toHaveProperty('tools')
+    expect(s.sent(2).instructions).toMatch(/You have no tools/)
+  })
 })

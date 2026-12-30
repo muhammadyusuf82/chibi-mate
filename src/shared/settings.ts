@@ -6,6 +6,15 @@ import type { MoodLevel } from './types'
 export const LOOKS = ['2d', '3d'] as const
 export type Look = (typeof LOOKS)[number]
 
+/** The 3D figures; each is a file in resources/character. */
+export const FIGURES = ['boy', 'girl'] as const
+export type FigureId = (typeof FIGURES)[number]
+
+/** What the character may do with the computer. The user decides; nothing outside this list exists. */
+export const PERMISSIONS = ['programs', 'sites', 'media', 'system', 'internet'] as const
+export type Permission = (typeof PERMISSIONS)[number]
+export type Allow = Record<Permission, boolean>
+
 /** The flat characters of the program; each has its own folder in resources/stickers. */
 export const CHARACTERS = ['hat', 'horns', 'green'] as const
 export type Character = (typeof CHARACTERS)[number]
@@ -19,6 +28,9 @@ export interface Settings {
   look: Look
   /** Whose stickers the 2D look shows. */
   character: CharacterId
+  /** Whom the 3D look shows. */
+  figure: FigureId
+  allow: Allow
 }
 
 export type SpeechState =

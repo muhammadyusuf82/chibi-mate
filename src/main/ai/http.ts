@@ -1,8 +1,9 @@
-import type { AiFailure, AiResult } from '../../core/brain'
+import type { AiFailure } from '../../core/brain'
 import type { Call } from './assistant'
 
 /** What one event of the stream means: a piece of text, the end, or nothing of interest. */
-export type Step = { text: string } | { end: AiResult } | null
+export type End = { ok: true } | { ok: false; reason: AiFailure }
+export type Step = { text: string } | { end: End } | null
 
 export interface Endpoint {
   url: string
@@ -16,7 +17,7 @@ export interface Endpoint {
 const TIMEOUT = 60_000
 
 /** Sends one question and reads the answer as it is being written. */
-export async function askOverHttp(at: Endpoint, c: Call): Promise<AiResult> {
+export async function askOverHttp(at: Endpoint, c: Call): Promise<End> {
   const signal = AbortSignal.any([c.signal, AbortSignal.timeout(TIMEOUT)])
   const body = JSON.stringify(at.body)
   const send = () => c.fetch(at.url, {
@@ -34,12 +35,10 @@ export async function askOverHttp(at: Endpoint, c: Call): Promise<AiResult> {
     if (!res.ok) return { ok: false, reason: at.reasonOf(res.status, await res.text()) }
 
     c.spent.input = Math.ceil(body.length / 3) // until the exact number arrives with the last event
-    let text = ''
     for await (const e of events(res.body!)) {
       const step = at.onEvent(e)
       if (!step) continue
-      if ('end' in step) return step.end.ok ? { ok: true, text } : step.end
-      text += step.text
+      if ('end' in step) return step.end
       c.onText(step.text)
     }
     return { ok: false, reason: 'offline' } // the stream stopped before the answer did

@@ -3,15 +3,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_SETTINGS, JsonStore, settingsFileSchema } from '../../src/main/store'
 
+const ALLOW = { programs: true, sites: true, media: true, internet: true, system: false }
 const dir = () => mkdtempSync(join(tmpdir(), 'mate-store-'))
 const open = (path: string) => new JsonStore(path, settingsFileSchema, DEFAULT_SETTINGS)
 
 test('значения по умолчанию', () =>
-  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d', character: 'hat' }))
+  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d', character: 'hat', figure: 'boy', allow: ALLOW }))
 test('настройки прошлой версии сохраняются, новое поле получает значение по умолчанию', () => {
   const path = join(dir(), 's.json')
   writeFileSync(path, JSON.stringify({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x' }))
-  expect(open(path).read()).toEqual({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x', look: '2d', character: 'hat' })
+  expect(open(path).read()).toEqual({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x', look: '2d', character: 'hat', figure: 'boy', allow: ALLOW })
+})
+test('появилось новое разрешение: остальные остаются, как решил пользователь', () => {
+  const path = join(dir(), 's.json')
+  writeFileSync(path, JSON.stringify({ ...DEFAULT_SETTINGS, allow: { programs: false, system: true } }))
+  expect(open(path).read().allow).toEqual({ ...ALLOW, programs: false, system: true })
 })
 test('сохраняет и читает заново', () => {
   const path = join(dir(), 'nested', 's.json')

@@ -1,16 +1,15 @@
-import { app, ipcMain, powerMonitor, screen, shell, type BrowserWindow, type IpcMainEvent } from 'electron'
-import { spawn } from 'node:child_process'
+import { app, ipcMain, powerMonitor, screen, type BrowserWindow, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { AnswerCache } from '../core/answerCache'
 import { Brain, type AiPort, type BrainEvent } from '../core/brain'
+import type { PcPort } from '../core/deeds'
 import { initialMood, moodLevel, type MoodState } from '../core/mood'
 import { reply, type ReplyKey } from '../core/replies'
 import { tokenize } from '../core/text'
 import { BUTTONS, GESTURES, ZONES, type CompanionEvent, type GestureEvent, type Zone } from '../shared/bridge'
 import { CH } from '../shared/ipc'
 import type { CharacterCue, Lang, MoodLevel } from '../shared/types'
-import { findApp, scanStartMenu, scanStoreApps, type AppEntry } from './apps'
 import { Behaviour } from './behaviour'
 import { rescue, stepMotion, type Motion, slide } from './motion'
 import type { Hearing, VoiceService } from './speech/service'
@@ -18,7 +17,7 @@ import { Speaker } from './speech/speaker'
 import { JsonStore, type Preferences } from './store'
 import { Timers } from './timers'
 import type { Provider } from '../shared/models'
-import { choiceOf, whoIs, type Who } from '../shared/characters'
+import { choiceOf, is3d, whoIs, type Who } from '../shared/characters'
 import type { Look } from '../shared/settings'
 import type { Cast } from './cast'
 import { COMPANION_SIZE, createCompanionWindow, setClickThrough, TEST_MODE, showLook } from './window'
@@ -33,12 +32,12 @@ const pcmSchema = z.instanceof(Float32Array).refine(a => a.length <= 32 * 16_000
 
 const MOVING_MS = 33
 const RESTING_MS = 500
-const APPS_TTL = 60_000
 
 export interface CompanionDeps {
   dataDir: string
   prefs: Preferences
   ai: AiPort
+  pc: PcPort
   hasKey: (p: Provider) => boolean
   cast: Cast
   speech: Hearing
@@ -61,7 +60,6 @@ export class Companion {
   #savedMood: MoodState
   #timers = new Timers(late => this.#announce(late ? 'timerLate' : 'timerDone'), Date.now)
   #behaviour = new Behaviour(Math.random, Date.now())
-  #apps: { list: AppEntry[]; at: number } | null = null
   #lang: Lang = app.getLocale().startsWith('ru') ? 'ru' : 'en'
 
   #motion: Motion
@@ -90,7 +88,7 @@ export class Companion {
       actions: {
         startTimer: ms => this.#timers.start(ms),
         cancelTimers: () => this.#timers.cancelAll(),
-        openApp: name => this.#openApp(name),
+        pc: d.pc,
         getModel: () => d.prefs.get().model,
         setModel: model => d.prefs.set({ model }),
         hasKey: d.hasKey,
@@ -362,11 +360,11 @@ export class Companion {
 
   // ---- helpers
 
-  get #look(): Look { return this.#page === '3d' ? '3d' : '2d' }
+  get #look(): Look { return this.#page.startsWith('3d') ? '3d' : '2d' }
 
   #wantedPage(): string {
     const { who } = this
-    return who === '3d' ? '3d' : `2d&who=${who}&v=${this.#d.cast.version(who)}`
+    return is3d(who) ? `3d&who=${who === '3d' ? 'girl' : 'boy'}` : `2d&who=${who}&v=${this.#d.cast.version(who)}`
   }
 
   #level(): MoodLevel { return moodLevel(this.#brain.mood, Date.now()) }
@@ -385,20 +383,4 @@ export class Companion {
   }
   #cachedCount = 0
   #cachedAt: number | undefined
-
-  async #openApp(name: string): Promise<'opened' | 'not-found'> {
-    if (!this.#apps || Date.now() - this.#apps.at > APPS_TTL) {
-      const programs = 'Microsoft\\Windows\\Start Menu\\Programs'
-      const dirs = [process.env.ProgramData, process.env.APPDATA].flatMap(d => (d ? [join(d, programs)] : []))
-      const lists = await Promise.all([scanStartMenu(dirs), scanStoreApps()])
-      this.#apps = { list: lists.flat(), at: Date.now() }
-    }
-    const found = findApp(name, this.#apps.list)
-    if (!found) return 'not-found'
-    if (found.path.startsWith('shell:')) {
-      spawn(join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'), [found.path], { detached: true, stdio: 'ignore' }).unref()
-      return 'opened'
-    }
-    return (await shell.openPath(found.path)) === '' ? 'opened' : 'not-found'
-  }
 }

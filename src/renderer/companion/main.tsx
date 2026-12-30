@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { OWN_ID, type OwnSheet } from '../../shared/characters'
-import { CHARACTERS } from '../../shared/settings'
+import { CHARACTERS, FIGURES } from '../../shared/settings'
 import { App } from './App'
 import type { Figure } from './figure'
 
@@ -19,6 +19,7 @@ async function choose(): Promise<(canvas: HTMLCanvasElement) => Figure> {
     return canvas => new StickerScene(canvas, `/stickers/${who}`, SHEETS[who])
   }
   const { CharacterScene } = await import('./scene')
-  return canvas => new CharacterScene(canvas)
+  const figure = FIGURES.find(f => f === query.get('who')) ?? 'boy'
+  return canvas => new CharacterScene(canvas, figure)
 }
 void choose().then(draw => createRoot(document.getElementById('root')!).render(<App draw={draw} />))

@@ -41,6 +41,48 @@ export const REPLIES = {
   appNotFound: entry(
     { normal: ['Не вижу «{name}» в меню «Пуск».', 'Программа «{name}» не нашлась.', '«{name}»? Такой программы здесь нет.'] },
     { normal: ['I can\'t find "{name}" in the Start menu.', 'No program called "{name}" here.', '"{name}"? I don\'t see that one.'] }),
+  playing: entry(
+    { normal: ['Включаю: {name}.', 'Ставлю {name}. Приятного просмотра!', '{name}, поехали!'], warm: ['Отличный выбор! Включаю {name}!', 'О, {name}! Уже включаю!', 'Для тебя: {name}!'], dry: ['{name}. Слушай.', 'Включаю {name}.', 'Ладно, {name}.'] },
+    { normal: ['Playing {name}.', '{name}, enjoy!', 'Here comes {name}.'], warm: ['Great choice! Playing {name}!', 'Ooh, {name}! On it!', 'For you: {name}!'], dry: ['{name}. There.', 'Playing {name}.', 'Fine, {name}.'] }),
+  videosFound: entry(
+    { normal: ['Вот что нашлось: {name}. Выбирай.', 'Открываю поиск видео: {name}.', 'Сам выбрать не смог, вот результаты: {name}.'] },
+    { normal: ['Here is what I found: {name}. Take your pick.', 'Opening the video search: {name}.', "I couldn't pick one, here are the results: {name}."] }),
+  searchOpened: entry(
+    { normal: ['Ищу в интернете: {name}.', 'Открываю поиск: {name}.', 'Вот что пишут в интернете: {name}.'] },
+    { normal: ['Searching the internet: {name}.', 'Opening the search: {name}.', 'Here is what the internet says: {name}.'] }),
+  searchInstead: entry(
+    { normal: ['Сам отвечу, когда будет ключ {provider}. А пока открываю поиск.', 'Без ключа {provider} могу только поискать. Открываю.', 'Открываю поиск. С ключом {provider} я бы ответил голосом.'] },
+    { normal: ['With a {provider} key I would answer myself. For now I open the search.', 'Without a {provider} key I can only search. Opening it.', 'Opening the search. A {provider} key would let me tell you the answer.'] }),
+  calculated: entry(
+    { normal: ['Получается {result}.', 'Будет {result}.', 'Ответ: {result}.'], warm: ['Легко! {result}.', 'Посчитано: {result}!', 'Ровно {result}, обращайся!'], dry: ['{result}.', 'Ну, {result}.', '{result}. Калькулятор, кстати, перед тобой.'] },
+    { normal: ['That makes {result}.', "It's {result}.", 'The answer is {result}.'], warm: ['Easy! {result}.', 'Done: {result}!', 'Exactly {result}!'], dry: ['{result}.', 'Well, {result}.', '{result}. The calculator is right there, you know.'] }),
+  calculatedRoughly: entry(
+    { normal: ['Примерно {result}.', 'Получается около {result}.', 'Если округлить, {result}.'] },
+    { normal: ['About {result}.', 'Roughly {result}.', 'Rounded, {result}.'] }),
+  calcImpossible: entry(
+    { normal: ['Такое не считается.', 'У этого примера нет ответа.', 'Калькулятор тут бессилен, и я тоже.'] },
+    { normal: ["That can't be calculated.", 'This one has no answer.', 'Neither the calculator nor I can do that.'] }),
+  mediaDone: entry(
+    { normal: ['Готово.', 'Сделано.', 'Есть.'] },
+    { normal: ['Done.', 'There you go.', 'Okay.'] }),
+  volumeSet: entry(
+    { normal: ['Громкость {count} процентов.', 'Ставлю громкость на {count} процентов.', 'Теперь {count} процентов.'] },
+    { normal: ['Volume at {count} percent.', 'Setting the volume to {count} percent.', 'Now it is {count} percent.'] }),
+  desktop: entry(
+    { normal: ['Сворачиваю всё.', 'Чистый стол!', 'Готово, вот рабочий стол.'] },
+    { normal: ['Minimising everything.', 'A clean desk!', 'Here is your desktop.'] }),
+  lock: entry(
+    { normal: ['Запираю. До скорого!', 'Блокирую компьютер.', 'Закрываю на замок.'] },
+    { normal: ['Locking up. See you!', 'Locking the computer.', 'Under lock and key.'] }),
+  screenshot: entry(
+    { normal: ['Снимок сохранён в папке «Изображения».', 'Щёлк! Скриншот в «Изображениях».', 'Есть снимок, ищи его в «Изображениях», папка Mate.'] },
+    { normal: ['The screenshot is in your Pictures folder.', 'Click! Saved to Pictures.', 'Got it. Look in Pictures, folder Mate.'] }),
+  notAllowed: entry(
+    { normal: ['Мне не разрешено {what}. Включить можно в настройках, вкладка «Доступ».', 'Доступа нет: нельзя {what}. Это меняется в настройках, вкладка «Доступ».', 'Хочу помочь, но {what} мне нельзя. Загляни в настройки, вкладка «Доступ».'] },
+    { normal: ['I am not allowed to {what}. You can switch it on in settings, tab «Доступ».', 'No permission to {what}. See settings, tab «Доступ».', 'I would, but I may not {what}. Settings, tab «Доступ».'] }),
+  deedFailed: entry(
+    { normal: ['Не получилось. Попробуй ещё раз.', 'Что-то помешало, не вышло.', 'Не вышло. Повтори, пожалуйста.'] },
+    { normal: ["That didn't work. Try again.", 'Something got in the way.', 'No luck. Say it again, please.'] }),
   whichModel: entry(
     { normal: ['Сейчас за меня думает {model}.', 'Моя модель {model}.', 'Работаю на {model}.'] },
     { normal: ['I am thinking with {model}.', 'My model is {model}.', 'Running on {model}.'] }),
@@ -87,8 +129,8 @@ export const REPLIES = {
     { normal: ['Давай! Расскажи, чем занимаешься?', 'Я за. Что нового?', 'О чём поговорим?'], warm: ['Ура! Рассказывай всё по порядку!', 'Как раз хотелось поболтать! Как прошёл день?', 'С тобой всегда! О чём думаешь?'] },
     { normal: ["Sure! What are you working on?", "I'm in. What's new?", 'What shall we talk about?'], warm: ['Yay! Tell me everything!', 'I was hoping you would ask! How was your day?', "With you, always! What's on your mind?"] }),
   help: entry(
-    { normal: ['Скажу время, поставлю таймер, открою программу, станцую или пошучу. А на сложное отвечу с помощью AI.', 'Умею таймеры, программы, танцы и шутки. Ещё можно спросить что угодно или сказать «переключись на Опус».', 'Попроси таймер, программу или шутку. Или просто задай вопрос.'] },
-    { normal: ['I tell the time, set timers, open programs, dance and joke. For hard questions I ask an AI.', 'Timers, programs, dances and jokes. You can also ask me anything, or say "switch to Opus".', 'Ask me for a timer, a program or a joke. Or just ask a question.'] }),
+    { normal: ['Скажу время, поставлю таймер, открою программу или сайт, включу видео, посчитаю, сделаю громче. А на сложное отвечу с помощью AI.', 'Умею таймеры, программы, музыку на ютубе, расчёты, танцы и шутки. Ещё можно спросить что угодно.', 'Попроси таймер, программу, песню или шутку. Или просто задай вопрос.'] },
+    { normal: ['I tell the time, set timers, open programs and sites, play videos, calculate and change the volume. For hard questions I ask an AI.', 'Timers, programs, music on YouTube, sums, dances and jokes. You can also ask me anything.', 'Ask me for a timer, a program, a song or a joke. Or just ask a question.'] }),
   listening: entry(
     { normal: ['Да? Что сделать?', 'Слушаю.', 'Слушаю внимательно.'] },
     { normal: ['Yes? What can I do?', "I'm listening.", 'Go on.'] }),

@@ -1,7 +1,9 @@
+import type { FigureId } from '../../shared/settings'
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm'
 
 const BODY = 0.55
-const HEAD = 2.6
+/** Width, height, depth. The boy is drawn older: a wider, lower head makes him as childlike as the girl. */
+const HEAD: Record<FigureId, [number, number, number]> = { girl: [2.6, 2.6, 2.6], boy: [3.15, 2.9, 3.05] }
 /** Limbs get shorter, arms also plumper: [length, thickness]. Thicker legs would poke through the shorts. */
 const LEG = [0.66, 1] as const
 const ARM = [0.8, 1.4] as const
@@ -10,10 +12,10 @@ const ARM = [0.8, 1.4] as const
  * Turns an ordinary VRM into a chibi: the body shrinks, the head does not, limbs become stubby.
  * Works on the raw bones, because poses are applied to the normalised ones and never touch scale.
  */
-export function applyChibi(vrm: VRM): void {
+export function applyChibi(vrm: VRM, figure: FigureId): void {
   const bone = (name: VRMHumanBoneName) => vrm.humanoid.getRawBoneNode(name)
   bone('hips')?.scale.setScalar(BODY)
-  bone('head')?.scale.setScalar(HEAD)
+  bone('head')?.scale.set(...HEAD[figure])
   for (const side of ['left', 'right'] as const) {
     stubby(bone(`${side}UpperLeg`), bone(`${side}LowerLeg`), LEG)
     stubby(bone(`${side}UpperArm`), bone(`${side}LowerArm`), ARM)

@@ -1,10 +1,15 @@
 import { expect, test, type ElectronApplication } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DEFAULT_SETTINGS } from '../../src/main/store'
 import { CUES } from '../../src/shared/types'
-import { launch, snapshot } from './launch'
+import { launch, newProfile, snapshot } from './launch'
 
-test('чиби виден целиком, фон прозрачный, пропорции чиби', async () => {
-  const { app, companion } = await launch()
+for (const figure of ['boy', 'girl'] as const) test(`чиби виден целиком, фон прозрачный, пропорции чиби: ${figure}`, async () => {
+  const profile = newProfile()
+  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ ...DEFAULT_SETTINGS, quiet: true, look: '3d', figure }))
+  const { app, companion } = await launch(profile)
+  expect(companion.url()).toContain(`who=${figure}`)
   const canvas = companion.locator('canvas[data-ready]')
   await expect(canvas).toBeAttached({ timeout: 15_000 })
   await companion.waitForTimeout(600)

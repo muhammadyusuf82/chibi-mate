@@ -83,7 +83,7 @@ test('характер: описание, обидчивость и голос �
   await expect(about).toHaveValue('Гордый страж, любит чай') // although the pause was not over
   await page.getByText('Обидчивый', { exact: true }).click()
   await page.getByLabel('Голос персонажа').selectOption('6')
-  await expect.poll(() => JSON.parse(readFileSync(join(profile, 'profiles.json'), 'utf8'))['3d']).toEqual({ about: 'Гордый страж, любит чай', temper: 'touchy', voice: 6 })
+  await expect.poll(() => JSON.parse(readFileSync(join(profile, 'profiles.json'), 'utf8'))['3d-boy']).toEqual({ about: 'Гордый страж, любит чай', temper: 'touchy', voice: 6 })
   await shot(page, 'nature')
   await page.getByRole('button', { name: 'Заботливый' }).click()
   await expect(about).toHaveValue(/Мягкий/)

@@ -21,7 +21,7 @@ test('новый персонаж остаётся после перезапус
   const again = open()
   expect(again.present()).toEqual(['horns', id])
   expect(again.persona(id)).toEqual({ name: { ru: 'Барон', en: 'Барон' }, about: 'Любит чай', voice: 6, temper: 'normal' })
-  expect(again.cards().map(c => [c.name, c.own])).toEqual([['Дань Хэн', false], ['Барон', true], ['Мейт', false]])
+  expect(again.cards().map(c => [c.name, c.own])).toEqual([['Дань Хэн', false], ['Барон', true], ['Мейт', false], ['Мия', false]])
 })
 test('правка заменяет картинки, но не характер', () => {
   const { cast, root } = setup()
@@ -38,8 +38,9 @@ test('удалённый исчезает с диска, на экран вых�
   cast.setProfile(id, { about: 'x' })
   cast.remove(id)
   expect(existsSync(join(root, 'characters', id))).toBe(false)
-  expect(whoIs({ look: '2d', character: id }, cast.present())).toBe('horns')
-  expect(whoIs({ look: '2d', character: id }, [])).toBe('3d')
+  expect(whoIs({ look: '2d', character: id, figure: 'boy' }, cast.present())).toBe('horns')
+  expect(whoIs({ look: '2d', character: id, figure: 'boy' }, [])).toBe('3d-boy')
+  expect(whoIs({ look: '3d', character: id, figure: 'girl' }, [])).toBe('3d')
   expect(cast.persona(id).about).toBe('')
 })
 test('характер есть и у встроенных, и у 3D', () => {

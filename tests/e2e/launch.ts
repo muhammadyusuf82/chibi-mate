@@ -12,7 +12,7 @@ export async function launch(profile = newProfile(), env: Record<string, string>
   if (!existsSync(settings) && !env.MATE_FIRST_RUN) writeFileSync(settings, JSON.stringify({ ...DEFAULT_SETTINGS, quiet: true, look: '3d' }))
   const app = await _electron.launch({
     args: [...flags, '.'],
-    env: { ...(process.env as Record<string, string>), MATE_TEST: '1', MATE_USER_DATA: profile, ...env }
+    env: { ...(process.env as Record<string, string>), MATE_TEST: '1', MATE_USER_DATA: profile, ...(!env.MATE_FIRST_RUN && { MATE_TEST_KEY: '1' }), ...env }
   })
   return { app, companion: await pageNamed(app, 'companion') }
 }

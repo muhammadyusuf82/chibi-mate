@@ -2,6 +2,7 @@ import { app, safeStorage, session } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AiPort } from '../core/brain'
+import type { PcPort } from '../core/deeds'
 import type { Provider } from '../shared/models'
 import { Assistant } from './ai/assistant'
 import { UsageMeter, usageSchema } from './ai/usage'
@@ -12,6 +13,7 @@ import { KEY_SHAPES, KeyVault } from './secrets'
 import { SettingsWindow } from './settingsWindow'
 import { createHearing, createVoiceService } from './speech/service'
 import { DEFAULT_SETTINGS, JsonStore, Preferences, settingsFileSchema } from './store'
+import { Pc } from './pc'
 import { TEST_MODE } from './window'
 import { Cast } from './cast'
 
@@ -40,9 +42,11 @@ function start(): void {
   const voice = createVoiceService((!app.isPackaged && process.env.MATE_VOICE_MODEL) || join(dataDir, 'voice'))
   const ai: AiPort = TEST_MODE ? cannedAi : new Assistant({ getKey: p => vaults[p].load(), getSettings: () => prefs.get(), usage })
 
+  const pc: PcPort = TEST_MODE ? new StillPc(p => prefs.get().allow[p]) : new Pc(p => prefs.get().allow[p])
+
   const settings = new SettingsWindow({ prefs, vaults, cast, onScreen: () => ({ who: companion.who, mood: companion.mood }), usage, speech, voice, icon: join(resources, 'tray.png') })
   const menu: MenuDeps = { companion: () => companion, cast, prefs, openSettings: () => settings.open(), quit: () => app.quit() }
-  const companion = new Companion({ dataDir, prefs, ai, speech, voice, hasKey: p => vaults[p].has(), cast, openSettings: () => settings.open(), openMenu: win => buildMenu(menu).popup({ window: win }) })
+  const companion = new Companion({ dataDir, prefs, ai, pc, speech, voice, hasKey: p => vaults[p].has() || (TEST_MODE && !!process.env.MATE_TEST_KEY), cast, openSettings: () => settings.open(), openMenu: win => buildMenu(menu).popup({ window: win }) })
   allowOnlyMicrophone(companion)
   const tray = createTray(join(resources, 'tray.png'), menu)
 
@@ -78,4 +82,16 @@ const cannedAi: AiPort = {
     }
     return { ok: true, text }
   }
+}
+
+/** Test mode: writes down what it was asked to do instead of touching the computer. */
+class StillPc extends Pc {
+  #note(...what: unknown[]): void { console.log('pc:', JSON.stringify(what)) }
+  override async openApp(name: string) { this.#note('openApp', name); return 'opened' as const }
+  override async openSite(host: string) { this.#note('openSite', host) }
+  override async playVideo(query: string) { this.#note('playVideo', query); return 'playing' as const }
+  override async searchWeb(query: string) { this.#note('searchWeb', query) }
+  override showSum(keys: string[]) { this.#note('showSum', keys) }
+  override async media(act: unknown) { this.#note('media', act) }
+  override async system(act: unknown) { this.#note('system', act) }
 }

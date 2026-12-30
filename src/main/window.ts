@@ -46,7 +46,7 @@ export function createCompanionWindow(page: string): BrowserWindow {
   return win
 }
 
-/** `page` says what to draw: "3d", or "2d&who=<character>". */
+/** `page` says what to draw: "3d&who=<figure>", or "2d&who=<character>". */
 export const showLook = (win: BrowserWindow, page: string): void => void win.loadURL(`${APP_ORIGIN}/companion/index.html?look=${page}`)
 
 /** While on, clicks land in whatever is underneath; the page still sees the cursor move. */

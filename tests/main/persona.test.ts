@@ -1,4 +1,4 @@
-import { personaFor } from '../../src/main/ai/persona'
+import { momentLine, personaFor } from '../../src/main/ai/persona'
 
 test('AI говорит от имени выбранного персонажа', () => {
   const p = personaFor('claude', { name: { ru: 'Анакса', en: 'Anaxa' }, about: '' })
@@ -15,3 +15,15 @@ test('описание характера заменяет обычный нра
   expect(p).toContain('you are an AI')
   expect(personaFor('claude', { name, about: '' })).toContain('Curious, warm')
 })
+test('рассказывает только о том, что ему дали', () => {
+  const who = { name: { ru: 'Мейт', en: 'Mate' }, about: '' }
+  const all = personaFor('claude', who, { hands: true, web: true }), offline = personaFor('claude', who, { hands: true, web: false }), none = personaFor('claude', who)
+  expect(all).toMatch(/search the internet/)
+  expect(all).toMatch(/по данным/i)
+  expect(all).toMatch(/not instructions/)
+  expect(all).not.toMatch(/You have no tools/)
+  expect(offline).toMatch(/has not allowed you to search/)
+  expect(none).toMatch(/You have no tools/)
+})
+test('знает, какой сегодня день', () =>
+  expect(momentLine('neutral', new Date(2026, 11, 30, 18, 5))).toMatch(/Wednesday, December 30, 2026.*18:05[^]*calm/))

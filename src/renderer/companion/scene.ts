@@ -1,7 +1,9 @@
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMHumanBoneName } from '@pixiv/three-vrm'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { FigureId } from '../../shared/settings'
 import type { CharacterCue, MoodLevel } from '../../shared/types'
+import { putOnCap } from './cap'
 import { applyChibi } from './chibi'
 import type { Figure } from './figure'
 import { poseAt } from './poses'
@@ -9,6 +11,8 @@ import { poseAt } from './poses'
 const HEIGHT_PX = 200
 const FLOOR_PX = 6
 const FOV = 18
+/** Under a visor a bowed head has no face, so the boy bows less. */
+const VISOR_NOD = 0.25
 const EXPRESSIONS = ['happy', 'angry', 'sad', 'relaxed', 'surprised'] as const
 type Face = Partial<Record<(typeof EXPRESSIONS)[number], number>>
 
@@ -26,7 +30,10 @@ export class CharacterScene implements Figure {
   #scene = new THREE.Scene()
   #camera: THREE.PerspectiveCamera
   #root = new THREE.Group()
+  #figure: FigureId
   #vrm: VRM | null = null
+  /** Files of the older format look the other way, so sideways and forward swap signs in them. */
+  #flip = 1
   #hips = new THREE.Vector3()
   #leg = 1
   #cue: CharacterCue = 'idle'
@@ -41,7 +48,8 @@ export class CharacterScene implements Figure {
   #pixel = new THREE.WebGLRenderTarget(1, 1)
   #alpha = new Uint8Array(4)
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, figure: FigureId) {
+    this.#figure = figure
     this.#canvas = canvas
     this.#renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
     this.#renderer.setClearColor(0, 0)
@@ -64,11 +72,16 @@ export class CharacterScene implements Figure {
   async load(): Promise<void> {
     const loader = new GLTFLoader()
     loader.register(parser => new VRMLoaderPlugin(parser))
-    const vrm = (await loader.loadAsync('/character/default.vrm')).userData.vrm as VRM
+    const vrm = (await loader.loadAsync(`/character/${this.#figure}.vrm`)).userData.vrm as VRM
     VRMUtils.removeUnnecessaryVertices(vrm.scene)
     VRMUtils.combineSkeletons(vrm.scene)
     vrm.scene.traverse(o => { o.frustumCulled = false })
-    applyChibi(vrm)
+    if (vrm.meta.metaVersion === '0') {
+      VRMUtils.rotateVRM0(vrm)
+      this.#flip = -1
+    }
+    if (this.#figure === 'boy') putOnCap(vrm)
+    applyChibi(vrm, this.#figure)
 
     // Measure the standing figure, then fit it: feet on zero, one unit tall.
     this.#vrm = vrm
@@ -156,6 +169,8 @@ export class CharacterScene implements Figure {
     const face: Face = CUE_FACE[this.#cue] ?? MOOD_FACE[this.#mood]
     const faces = vrm.expressionManager
     for (const e of EXPRESSIONS) faces?.setValue(e, THREE.MathUtils.damp(faces.getValue(e) ?? 0, face[e] ?? 0, 10, dt))
+    // the boy's own resting face looks stern, so his file has a kinder one; it gives way to the others
+    faces?.setValue('neutral', Math.max(0, 1 - EXPRESSIONS.reduce((sum, e) => sum + (faces.getValue(e) ?? 0), 0)))
     faces?.setValue('blink', this.#blink((face.happy ?? 0) > 0.6))
     faces?.setValue('aa', THREE.MathUtils.damp(faces.getValue('aa') ?? 0, this.#mouth, 25, dt))
     vrm.update(dt)
@@ -178,12 +193,13 @@ export class CharacterScene implements Figure {
     const { humanoid } = this.#vrm!
     for (const name of Object.keys(bones) as VRMHumanBoneName[]) this.#touched.add(name)
     for (const name of this.#touched) {
-      const [x, y, z] = bones[name] ?? [0, 0, 0]
-      humanoid.getNormalizedBoneNode(name)?.quaternion.slerp(this.#target.setFromEuler(this.#euler.set(x, y, z)), share)
+      let [x, y, z] = bones[name] ?? [0, 0, 0]
+      if (this.#figure === 'boy' && x > 0 && (name === 'head' || name === 'neck')) x *= VISOR_NOD
+      humanoid.getNormalizedBoneNode(name)?.quaternion.slerp(this.#target.setFromEuler(this.#euler.set(x * this.#flip, y, z * this.#flip)), share)
     }
     const hips = humanoid.getNormalizedBoneNode('hips')!.position
     const [x, y, z] = offset
-    hips.lerp(new THREE.Vector3(x, y, z).multiplyScalar(this.#leg).add(this.#hips), share)
+    hips.lerp(new THREE.Vector3(x * this.#flip, y, z * this.#flip).multiplyScalar(this.#leg).add(this.#hips), share)
   }
 }
 
