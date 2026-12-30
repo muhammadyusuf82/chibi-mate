@@ -13,10 +13,12 @@ import type { CharacterCue, Lang, MoodLevel } from '../shared/types'
 import { findApp, scanStartMenu, scanStoreApps, type AppEntry } from './apps'
 import { Behaviour } from './behaviour'
 import { rescue, stepMotion, type Motion, slide } from './motion'
-import type { SpeechService } from './speech/service'
+import type { Hearing, VoiceService } from './speech/service'
+import { Speaker } from './speech/speaker'
 import { JsonStore, type Preferences } from './store'
 import { Timers } from './timers'
 import type { Provider } from '../shared/models'
+import { infoOf, whoIs } from '../shared/characters'
 import type { Character, Look } from '../shared/settings'
 import { COMPANION_SIZE, createCompanionWindow, setClickThrough, TEST_MODE, showLook } from './window'
 
@@ -39,7 +41,8 @@ export interface CompanionDeps {
   hasKey: (p: Provider) => boolean
   /** The flat characters whose pictures are installed. */
   characters: Character[]
-  speech: SpeechService
+  speech: Hearing
+  voice: VoiceService
   openMenu: (win: BrowserWindow) => void
 }
 
@@ -49,6 +52,7 @@ export class Companion {
   #d: CompanionDeps
   /** What the window shows now, see showLook. */
   #page: string
+  #speaker: Speaker
   #brain: Brain
   #cache: AnswerCache
   #moodStore: JsonStore<MoodState>
@@ -74,6 +78,7 @@ export class Companion {
     this.#d = d
     this.#page = this.#wantedPage()
     this.window = createCompanionWindow(this.#page)
+    this.#speaker = new Speaker(d.voice)
     this.#moodStore = new JsonStore(join(d.dataDir, 'mood.json'), moodSchema, initialMood(Date.now()))
     this.#cacheStore = new JsonStore(join(d.dataDir, 'cache.json'), cacheSchema, [])
     this.#cache = new AnswerCache(this.#cacheStore.read())
@@ -87,7 +92,8 @@ export class Companion {
         openApp: name => this.#openApp(name),
         getModel: () => d.prefs.get().model,
         setModel: model => d.prefs.set({ model }),
-        hasKey: d.hasKey
+        hasKey: d.hasKey,
+        getName: () => infoOf(this.#who()).name
       }
     })
 
@@ -159,6 +165,10 @@ export class Companion {
       console.error('The companion page has stopped:', reason)
       if (this.#crashes.length <= 3) this.window.webContents.reload()
     })
+    ipcMain.handle(CH.voice, (e, text: unknown, lang: unknown, laugh: unknown) => {
+      if (e.sender !== this.window.webContents) throw new Error('Not the companion window')
+      return this.#speaker.say(z.string().max(5000).parse(text), z.enum(['ru', 'en']).parse(lang), { who: this.#who(), mood: this.#level(), laugh: z.boolean().parse(laugh) })
+    })
     on(CH.menu, () => this.#d.openMenu(this.window))
     if (TEST_MODE) on(CH.say, text => void this.#hear(z.string().parse(text)))
   }
@@ -170,7 +180,7 @@ export class Companion {
       this.#holding = true
       this.#brain.interrupt()
       this.#send({ type: 'listening' })
-      if (this.#d.speech.state.phase === 'ready') this.#d.speech.recognizer.warm()
+      for (const m of [this.#d.speech, this.#d.voice]) if (m.state.phase === 'ready') m.process.warm()
     } else if (e === 'talkEnd') {
       this.#holding = false
     } else if (e === 'dragStart') {
@@ -197,14 +207,14 @@ export class Companion {
   async #onSpeech(pcm: Float32Array | null, press: number): Promise<void> {
     if (press !== this.#press) return
     if (!pcm) return this.#say('noMic')
-    const { state, recognizer } = this.#d.speech
+    const { state, process } = this.#d.speech
     if (state.phase !== 'ready') {
       void this.#d.speech.prepare()
       return this.#say('speechNotReady')
     }
     let text: string
     try {
-      text = await recognizer.transcribe(pcm)
+      text = await process.ask(pcm)
     } catch (e) {
       console.error('Speech:', e)
       if (press === this.#press) this.#say('speechFailed')
@@ -337,10 +347,11 @@ export class Companion {
 
   get #look(): Look { return this.#page === '3d' ? '3d' : '2d' }
 
+  #who(): Character | null { return whoIs(this.#d.prefs.get(), this.#d.characters) }
+
   #wantedPage(): string {
-    const { look, character } = this.#d.prefs.get()
-    const who = this.#d.characters.includes(character) ? character : this.#d.characters[0]
-    return look === '2d' && who ? `2d&who=${who}` : '3d'
+    const who = this.#who()
+    return who ? `2d&who=${who}` : '3d'
   }
 
   #level(): MoodLevel { return moodLevel(this.#brain.mood, Date.now()) }

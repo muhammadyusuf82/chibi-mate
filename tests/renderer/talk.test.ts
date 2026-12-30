@@ -6,7 +6,7 @@ function setup() {
   let shown: string | null = null
   const voice = {
     talking: false,
-    speak: (t: string) => { log.push(`speak:${t}`); voice.talking = true },
+    speak: (t: string, _lang?: string, laugh?: boolean) => { log.push(`speak:${t}${laugh ? ' :)' : ''}`); voice.talking = true },
     feed: (d: string) => { log.push(`feed:${d}`); voice.talking = true },
     finish: () => { log.push('finish') }, drop: () => { log.push('drop') },
     stop: () => { log.push('stop'); voice.talking = false }
@@ -89,4 +89,10 @@ test('обрыв связи посреди ответа: недосказанн�
   s.on(done('Интернет пропал', 'local'))
   expect(s.log).toEqual(['stop', 'speak:Интернет пропал'])
   expect(s.shown()).toBe('Интернет пропал')
+})
+test('после шутки смеётся, после остального нет', () => {
+  const s = setup()
+  s.on({ type: 'done', text: 'Шутка', lang: 'ru', source: 'local', key: 'joke' })
+  s.on({ type: 'done', text: 'Привет', lang: 'ru', source: 'local', key: 'greet' })
+  expect(s.log.filter(l => l.startsWith('speak'))).toEqual(['speak:Шутка :)', 'speak:Привет'])
 })

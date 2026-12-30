@@ -69,7 +69,7 @@ test('мышь: стикер ловит клик, пустое место про
 
   const again = await launch(newProfile(), { MATE_FIRST_RUN: '1' })
   const settings = await pageNamed(again.app, 'settings')
-  await expect(settings.getByRole('radio', { name: '2D: в шляпе' })).toBeChecked()
+  await expect(settings.getByRole('radio', { name: '2D: Пом-Пом' })).toBeChecked()
   await settings.getByRole('radio', { name: /3D/ }).check()
   await expect.poll(() => again.companion.url()).toContain('look=3d')
   await expect(again.companion.locator('canvas[data-head-ratio]')).toBeAttached({ timeout: 15_000 })
@@ -80,7 +80,7 @@ test('мышь: стикер ловит клик, пустое место про
 test('второй персонаж выбирается в настройках и меняет картинки по разговору', async () => {
   const first = await launch(newProfile(), { MATE_FIRST_RUN: '1' })
   const settings = await pageNamed(first.app, 'settings')
-  await settings.getByRole('radio', { name: '2D: с рожками' }).check()
+  await settings.getByRole('radio', { name: '2D: Дань Хэн' }).check()
   await expect.poll(() => first.companion.url()).toContain('who=horns')
   await first.app.close()
 
@@ -101,7 +101,7 @@ test('второй персонаж выбирается в настройках
 test('третий персонаж выбирается в настройках и меняет картинки по разговору', async () => {
   const first = await launch(newProfile(), { MATE_FIRST_RUN: '1' })
   const settings = await pageNamed(first.app, 'settings')
-  await settings.getByRole('radio', { name: '2D: с зелёными волосами' }).check()
+  await settings.getByRole('radio', { name: '2D: Анакса' }).check()
   await expect.poll(() => first.companion.url()).toContain('who=green')
   await first.app.close()
 

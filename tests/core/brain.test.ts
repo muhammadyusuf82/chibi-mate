@@ -8,13 +8,14 @@ const T = new Date(2026, 11, 29, 14, 5).getTime()
 function setup(politeness = 20, answer: AiResult = { ok: true, text: 'Потому что так.' }, keys: Provider[] = ['claude']) {
   let now = T
   let model: ModelId = 'claude-haiku-5-5'
+  let name = { ru: 'Дань Хэн', en: 'Dan Heng' }
   const events: BrainEvent[] = []
   const ask = vi.fn<AiPort['ask']>(async (_r, onText) => { onText('Потому '); return answer })
   const actions = {
     startTimer: vi.fn(), cancelTimers: vi.fn(() => 0),
     openApp: vi.fn(async (n: string) => (n === 'калькулятор' ? 'opened' as const : 'not-found' as const)),
     getModel: () => model, setModel: vi.fn((m: ModelId) => { model = m }),
-    hasKey: (p: Provider) => keys.includes(p)
+    hasKey: (p: Provider) => keys.includes(p), getName: () => name
   }
   const cache = new AnswerCache()
   const brain = new Brain({
@@ -22,7 +23,7 @@ function setup(politeness = 20, answer: AiResult = { ok: true, text: 'Потом
   })
   const cues = () => events.flatMap(e => (e.type === 'cue' ? [e.cue] : []))
   const done = () => events.flatMap(e => (e.type === 'done' ? [e] : []))
-  return { brain, ask, actions, cache, events, cues, done, pass: (ms: number) => { now += ms } }
+  return { brain, ask, actions, cache, events, cues, done, pass: (ms: number) => { now += ms }, rename: (ru: string, en: string) => { name = { ru, en } } }
 }
 
 test('время отвечает сам', async () => {
@@ -200,4 +201,24 @@ test('короткий ответ в разговоре доходит до AI',
   const s = setup()
   await s.brain.hear('да')
   expect(s.ask).toHaveBeenCalled()
+})
+
+test('имя знает сам, на языке вопроса', async () => {
+  const s = setup()
+  await s.brain.hear('Как тебя зовут?')
+  await s.brain.hear("What's your name?")
+  expect(s.ask).not.toHaveBeenCalled()
+  expect(s.done()[0]!.text).toContain('Дань Хэн')
+  expect(s.done()[1]!.text).toContain('Dan Heng')
+})
+test('AI знает имя персонажа, а кеш у каждого персонажа свой', async () => {
+  const s = setup()
+  await s.brain.hear('почему небо голубое')
+  expect(s.ask.mock.calls[0]![0].name).toEqual({ ru: 'Дань Хэн', en: 'Dan Heng' })
+  s.rename('Анакса', 'Anaxa')
+  await s.brain.hear('почему небо голубое')
+  expect(s.ask).toHaveBeenCalledTimes(2)
+  s.rename('Дань Хэн', 'Dan Heng')
+  await s.brain.hear('почему небо голубое')
+  expect(s.ask).toHaveBeenCalledTimes(2)
 })

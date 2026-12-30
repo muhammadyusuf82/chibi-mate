@@ -18,6 +18,9 @@ export type GestureEvent = (typeof GESTURES)[number]
 export const ZONES = ['head', 'body'] as const
 export type Zone = (typeof ZONES)[number]
 
+/** A piece of sound; played at `rate`, it is as high and fast as the mood wants. */
+export interface Clip { pcm: Float32Array; rate: number }
+
 /** What the companion page may do; implemented by the preload script. */
 export interface MateBridge {
   test: boolean
@@ -28,6 +31,8 @@ export interface MateBridge {
   gesture(e: GestureEvent, zone: Zone, press: number): void
   /** 16 kHz mono samples; null when there is no microphone. */
   speech(pcm: Float32Array | null, press: number): void
+  /** The text in the character's own voice; null when that voice is not there and Windows has to speak. */
+  voice(text: string, lang: Lang, laugh: boolean): Promise<Clip | null>
   openMenu(): void
   /** The graphics are lost for good: start the page anew. */
   reload(): void

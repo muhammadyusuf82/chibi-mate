@@ -15,11 +15,13 @@ export type AiResult = { ok: true; text: string } | { ok: false; reason: AiFailu
 
 export interface AiPort {
   ask(
-    r: { text: string; lang: Lang; mood: MoodLevel; history: Turn[] },
+    r: { text: string; lang: Lang; mood: MoodLevel; name: Name; history: Turn[] },
     onText: (delta: string) => void,
     signal: AbortSignal
   ): Promise<AiResult>
 }
+
+export type Name = { ru: string; en: string }
 
 export interface ActionPort {
   startTimer(ms: number): void
@@ -28,6 +30,8 @@ export interface ActionPort {
   getModel(): ModelId
   setModel(m: ModelId): void
   hasKey(p: Provider): boolean
+  /** What the character on the screen is called. */
+  getName(): Name
 }
 
 export type BrainEvent =
@@ -134,6 +138,8 @@ export class Brain {
         const model = actions.getModel()
         return this.#switchTo(providerOf(model) === i.provider ? model : cheapestOf(i.provider), t)
       }
+      case 'name':
+        return this.#say('name', t, { name: actions.getName()[t.lang] })
       case 'whichModel':
         return this.#say('whichModel', t, { model: modelName(actions.getModel()) })
       case 'dance':
@@ -165,8 +171,10 @@ export class Brain {
     const { ai, actions, cache, now } = this.#d
     if (now() - this.#historyAt > HISTORY_TTL) this.#history = []
     const model = actions.getModel()
+    const name = actions.getName()
+    const scope = `${model}|${name.en}`
 
-    const known = cache.get(text, now(), model)
+    const known = cache.get(text, now(), scope)
     if (known !== null) {
       this.#remember(text, known)
       return this.#d.emit({ type: 'done', text: known, lang: detectLang(known), source: 'cache' })
@@ -174,7 +182,7 @@ export class Brain {
 
     this.#cue('think')
     let talking = false
-    const result = await ai.ask({ text, lang: t.lang, mood: t.level, history: this.#history }, delta => {
+    const result = await ai.ask({ text, lang: t.lang, mood: t.level, name, history: this.#history }, delta => {
       if (!t.current()) return
       if (!talking) { talking = true; this.#cue('talk') }
       this.#d.emit({ type: 'text', delta })
@@ -185,7 +193,7 @@ export class Brain {
     const answer = result.text.trim()
     if (!answer) return this.#say('failed', t, { provider: PROVIDER_NAMES[providerOf(model)] })
     const good = t.level !== 'grumpy' && t.level !== 'offended'
-    if (this.#history.length === 0 && good && isCacheable(text)) cache.put(text, answer, now(), model)
+    if (this.#history.length === 0 && good && isCacheable(text)) cache.put(text, answer, now(), scope)
     this.#remember(text, answer)
     this.#d.emit({ type: 'done', text: answer, lang: detectLang(answer), source: 'ai' })
   }

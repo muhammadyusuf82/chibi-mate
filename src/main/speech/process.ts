@@ -1,9 +1,9 @@
 import { utilityProcess } from 'electron'
 import { join } from 'node:path'
-import type { Child } from './recognizer'
+import type { Child } from './modelProcess'
 
-export function spawnSpeechProcess(modelDir: string): Child {
-  const child = utilityProcess.fork(join(__dirname, 'speech.js'), [modelDir], { serviceName: 'Mate speech' })
+export function spawnModelProcess<In, Out>(script: string, modelDir: string): Child<In, Out> {
+  const child = utilityProcess.fork(join(__dirname, script), [modelDir], { serviceName: `Mate ${script}` })
   return {
     postMessage: m => child.postMessage(m),
     onMessage: cb => child.on('message', cb),

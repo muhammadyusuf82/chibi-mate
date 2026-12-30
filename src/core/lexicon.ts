@@ -210,7 +210,7 @@ export const FILLERS = phrases(`
 `)
 
 /** A lone call or a sound the recogniser made of noise; there is nothing to think about. */
-export const CALLS = new Set(list('м мм ммм хм гм э ээ эм а о ой эй алло mate мейт мэйт мате m mm hm hmm eh oh ah uh um hey yo'))
+export const CALLS = new Set(list('м мм ммм хм гм э ээ эм а о ой эй алло m mm hm hmm eh oh ah uh um hey yo'))
 
 export const ADDRESS = new Set(list('ты you youre'))
 /** May stand between "you" and the insult without changing who it is about. */
@@ -233,4 +233,32 @@ export const DENIALS = phrases(`
   dont mean
   never said
   not saying
+`)
+
+/** What the characters are called, with the spellings the speech recogniser may produce. */
+export const NAMES = phrases(`
+  mate
+  мейт
+  мэйт
+  мате
+  пом пом
+  помпом
+  pom pom
+  pompom
+  дань хэн
+  дан хэн
+  дань хен
+  дан хен
+  даньхэн
+  данхэн
+  даньхен
+  данхен
+  dan heng
+  danheng
+  dan hang
+  анакса
+  анаксо
+  анекса
+  анаксы
+  anaxa
 `)

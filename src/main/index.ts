@@ -10,7 +10,7 @@ import { buildMenu, createTray, type MenuDeps } from './menu'
 import { APP_ORIGIN, registerScheme, serveApp } from './protocol'
 import { KEY_SHAPES, KeyVault } from './secrets'
 import { SettingsWindow } from './settingsWindow'
-import { SpeechService } from './speech/service'
+import { createHearing, createVoiceService } from './speech/service'
 import { DEFAULT_SETTINGS, JsonStore, Preferences, settingsFileSchema } from './store'
 import { TEST_MODE } from './window'
 import { CHARACTERS } from '../shared/settings'
@@ -36,23 +36,24 @@ function start(): void {
   const vaults = { claude: vault('claude'), openai: vault('openai'), gemini: vault('gemini') }
   const characters = CHARACTERS.filter(c => existsSync(join(resources, 'stickers', c)))
   const usage = new UsageMeter(new JsonStore(join(dataDir, 'usage.json'), usageSchema, { day: '', tokens: 0 }), Date.now)
-  const speech = new SpeechService((!app.isPackaged && process.env.MATE_SPEECH_MODEL) || join(dataDir, 'speech'))
+  const speech = createHearing((!app.isPackaged && process.env.MATE_SPEECH_MODEL) || join(dataDir, 'speech'))
+  const voice = createVoiceService((!app.isPackaged && process.env.MATE_VOICE_MODEL) || join(dataDir, 'voice'))
   const ai: AiPort = TEST_MODE ? cannedAi : new Assistant({ getKey: p => vaults[p].load(), getSettings: () => prefs.get(), usage })
 
-  const settings = new SettingsWindow({ prefs, vaults, characters, usage, speech, icon: join(resources, 'tray.png') })
+  const settings = new SettingsWindow({ prefs, vaults, characters, usage, speech, voice, icon: join(resources, 'tray.png') })
   const menu: MenuDeps = { companion: () => companion, prefs, openSettings: () => settings.open(), quit: () => app.quit() }
-  const companion = new Companion({ dataDir, prefs, ai, speech, hasKey: p => vaults[p].has(), characters, openMenu: win => buildMenu(menu).popup({ window: win }) })
+  const companion = new Companion({ dataDir, prefs, ai, speech, voice, hasKey: p => vaults[p].has(), characters, openMenu: win => buildMenu(menu).popup({ window: win }) })
   allowOnlyMicrophone(companion)
   const tray = createTray(join(resources, 'tray.png'), menu)
 
-  if (!TEST_MODE) void speech.prepare()
+  if (!TEST_MODE) void speech.prepare().then(() => voice.prepare()) // one after the other: listening matters more
   if (firstRun) {
     prefs.set({}) // written down, so the next start is not the first
     settings.open()
   }
   app.on('second-instance', () => companion.setVisible(true))
   app.on('window-all-closed', () => app.quit())
-  app.on('will-quit', () => { speech.dispose(); tray.destroy() })
+  app.on('will-quit', () => { speech.dispose(); voice.dispose(); tray.destroy() })
 }
 
 /** The companion may listen; nobody may do anything else. */

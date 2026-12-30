@@ -23,7 +23,7 @@ export type SpeechState =
   | { phase: 'ready' }
   | { phase: 'failed' }
 
-export type SettingsView = Settings & { keys: Record<Provider, boolean>; tokensToday: number; characters: Character[]; speech: SpeechState }
+export type SettingsView = Settings & { keys: Record<Provider, boolean>; tokensToday: number; characters: Character[]; speech: SpeechState; voice: SpeechState }
 
 /** What the settings page may do; implemented by the preload script. A key goes in and never comes out. */
 export interface SettingsBridge {

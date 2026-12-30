@@ -11,6 +11,9 @@ export const REPLIES = {
   time: entry(
     { normal: ['Сейчас {time}.', 'На часах {time}.', '{time}.'], warm: ['Уже {time}! Как летит время.', 'Сейчас {time}, всё успеем!', 'Смотрю на часы… {time}!'], dry: ['{time}.', '{time}. Часы, между прочим, внизу экрана.', 'Ну, {time}.'] },
     { normal: ["It's {time}.", 'The clock says {time}.', '{time}.'], warm: ["It's {time} already!", "It's {time}, plenty of time!", 'Let me look… {time}!'], dry: ['{time}.', '{time}. There is a clock on your screen, you know.', 'Fine. {time}.'] }),
+  name: entry(
+    { normal: ['Меня зовут {name}.', '{name}. Приятно познакомиться!', 'Можешь звать меня {name}.'], dry: ['{name}.', '{name}. Запомни.', 'Зови меня {name}.'] },
+    { normal: ['My name is {name}.', '{name}. Nice to meet you!', 'You can call me {name}.'], dry: ['{name}.', '{name}. Remember it.', 'Call me {name}.'] }),
   date: entry(
     { normal: ['Сегодня {date}.', '{date}.', 'По календарю {date}.'] },
     { normal: ['Today is {date}.', '{date}.', 'The calendar says {date}.'] }),

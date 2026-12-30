@@ -21,7 +21,7 @@ const setup = (respond: Respond, o: { key?: string | null; model?: ModelId; limi
 const r = (mood: MoodLevel) => question({ mood })
 
 test('запрос Opus', () => {
-  const q = buildRequest({ text: 'Почему?', lang: 'ru', mood: 'offended', history: [{ role: 'user', text: 'a' }, { role: 'assistant', text: 'b' }] }, 'claude-opus-5-6')
+  const q = buildRequest(question({ mood: 'offended', history: [{ role: 'user', text: 'a' }, { role: 'assistant', text: 'b' }] }), 'claude-opus-5-6')
   expect(q).toMatchObject({
     model: 'claude-opus-5-6', max_tokens: 4000, thinking: { type: 'adaptive' }, output_config: { effort: 'low' },
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'

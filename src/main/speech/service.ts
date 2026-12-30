@@ -1,21 +1,24 @@
+import type { Clip } from '../../shared/bridge'
 import type { SpeechState } from '../../shared/settings'
-import { ensureModel, isInstalled } from './model'
-import { spawnSpeechProcess } from './process'
-import { Recognizer } from './recognizer'
+import { ensureModel, GIGA_AM, isInstalled, SUPERTONIC, type ModelSource } from './model'
+import { ModelProcess } from './modelProcess'
+import { spawnModelProcess } from './process'
+import type { VoiceOrder } from './speaker'
 
-
-/** The speech model on disk plus the process that uses it. */
-export class SpeechService {
-  readonly recognizer: Recognizer
+/** A model on disk plus the process that uses it. */
+export class ModelService<In, Out> {
+  readonly process: ModelProcess<In, Out>
   #dir: string
+  #source: ModelSource
   #state: SpeechState = { phase: 'download', done: 0, total: 1 }
   #listeners = new Set<(s: SpeechState) => void>()
   #abort: AbortController | null = null
 
-  constructor(dir: string) {
+  constructor(dir: string, source: ModelSource, script: string) {
     this.#dir = dir
-    this.recognizer = new Recognizer(() => spawnSpeechProcess(dir))
-    if (isInstalled(dir)) this.#state = { phase: 'ready' }
+    this.#source = source
+    this.process = new ModelProcess(() => spawnModelProcess<In, Out>(script, dir))
+    if (isInstalled(dir, source.files)) this.#state = { phase: 'ready' }
   }
 
   get state(): SpeechState { return this.#state }
@@ -27,10 +30,10 @@ export class SpeechService {
     this.#abort = new AbortController()
     this.#set({ phase: 'download', done: 0, total: 1 })
     try {
-      await ensureModel(this.#dir, p => this.#set(p), this.#abort.signal)
+      await ensureModel(this.#dir, this.#source, p => this.#set(p), this.#abort.signal)
       this.#set({ phase: 'ready' })
     } catch (e) {
-      console.error('Speech model:', e)
+      console.error('Model:', e)
       this.#set({ phase: 'failed' })
     } finally {
       this.#abort = null
@@ -39,7 +42,7 @@ export class SpeechService {
 
   dispose(): void {
     this.#abort?.abort()
-    this.recognizer.dispose()
+    this.process.dispose()
   }
 
   #set(s: SpeechState): void {
@@ -47,3 +50,8 @@ export class SpeechService {
     for (const f of this.#listeners) f(s)
   }
 }
+
+export type Hearing = ModelService<Float32Array, string>
+export type VoiceService = ModelService<VoiceOrder, Clip>
+export const createHearing = (dir: string): Hearing => new ModelService(dir, GIGA_AM, 'speech.js')
+export const createVoiceService = (dir: string): VoiceService => new ModelService(dir, SUPERTONIC, 'voice.js')

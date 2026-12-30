@@ -10,7 +10,7 @@ import { providerOf, type ModelId } from '../../src/shared/models'
 type Ask = Parameters<AiPort['ask']>[0]
 export type Respond = () => Response | Promise<Response>
 
-export const question = (o: Partial<Ask> = {}): Ask => ({ text: 'Почему?', lang: 'ru', mood: 'neutral', history: [], ...o })
+export const question = (o: Partial<Ask> = {}): Ask => ({ text: 'Почему?', lang: 'ru', mood: 'neutral', name: { ru: 'Мейт', en: 'Mate' }, history: [], ...o })
 
 /** An assistant with one key, for the provider of the chosen model, and a network that answers as told. */
 export function assistant(respond: Respond, o: { key: string | null; model: ModelId; limit?: number }) {

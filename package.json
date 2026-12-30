@@ -1,7 +1,7 @@
 {
   "name": "mate",
   "productName": "Mate",
-  "version": "0.1.0-beta.5",
+  "version": "0.1.0-beta.6",
   "private": true,
   "description": "Chibi companion that lives on your desktop",
   "main": "out/main/index.js",

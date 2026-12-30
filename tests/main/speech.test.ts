@@ -7,9 +7,10 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createEngine } from '../../src/main/speech/engine'
-import { ensureModel, isInstalled, MODEL_FILES, type ModelSource } from '../../src/main/speech/model'
+import { ensureModel, GIGA_AM, isInstalled, type ModelSource } from '../../src/main/speech/model'
 
 const MODEL = resolve('models/speech')
+const MODEL_FILES = GIGA_AM.files
 const wav = (name: string) => {
   const b = readFileSync(resolve('tests/fixtures', name))
   const data = b.subarray(b.indexOf('data') + 8)
@@ -68,7 +69,7 @@ describe('загрузка модели', () => {
     ranges = []; cutAt = null
     source = {
       url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/a.tar.bz2`, bytes: archive.length,
-      sha256: createHash('sha256').update(archive).digest('hex'), folder: 'pack', diskBytes: 1000
+      sha256: createHash('sha256').update(archive).digest('hex'), folder: 'pack', files: MODEL_FILES, diskBytes: 1000
     }
   })
   const never = new AbortController().signal
@@ -76,33 +77,33 @@ describe('загрузка модели', () => {
   test('скачивает, проверяет, распаковывает и убирает за собой', async () => {
     const dir = join(tmp(), 'speech')
     const progress: string[] = []
-    expect(isInstalled(dir)).toBe(false)
-    await ensureModel(dir, p => progress.push(p.phase), never, source)
-    expect(isInstalled(dir)).toBe(true)
+    expect(isInstalled(dir, MODEL_FILES)).toBe(false)
+    await ensureModel(dir, source, p => progress.push(p.phase), never)
+    expect(isInstalled(dir, MODEL_FILES)).toBe(true)
     expect(readdirSync(dir).sort()).toEqual([...MODEL_FILES].sort())
     expect(readdirSync(join(dir, '..'))).toEqual(['speech'])
     expect(new Set(progress)).toEqual(new Set(['download', 'unpack']))
-    await ensureModel(dir, () => {}, never, source)
+    await ensureModel(dir, source, () => {}, never)
     expect(ranges).toHaveLength(1)
   })
   test('продолжает с того же байта после обрыва', async () => {
     const dir = join(tmp(), 'speech')
     cutAt = 100
-    await expect(ensureModel(dir, () => {}, never, source)).rejects.toThrow()
+    await expect(ensureModel(dir, source, () => {}, never)).rejects.toThrow()
     cutAt = null
-    await ensureModel(dir, () => {}, never, source)
+    await ensureModel(dir, source, () => {}, never)
     expect(ranges[1]).toBe('bytes=100-')
-    expect(isInstalled(dir)).toBe(true)
+    expect(isInstalled(dir, MODEL_FILES)).toBe(true)
   })
   test('неверная контрольная сумма: файл удалён, следующая попытка с нуля', async () => {
     const dir = join(tmp(), 'speech')
-    await expect(ensureModel(dir, () => {}, never, { ...source, sha256: '0'.repeat(64) })).rejects.toThrow(/checksum/)
+    await expect(ensureModel(dir, { ...source, sha256: '0'.repeat(64) }, () => {}, never)).rejects.toThrow(/checksum/)
     expect(readdirSync(join(dir, '..'))).toEqual([])
-    await ensureModel(dir, () => {}, never, source)
+    await ensureModel(dir, source, () => {}, never)
     expect(ranges).toEqual([undefined, undefined])
   })
   test('мало места: понятная ошибка до загрузки', async () => {
-    await expect(ensureModel(join(tmp(), 'speech'), () => {}, never, { ...source, diskBytes: 1e18 })).rejects.toThrow(/space/)
+    await expect(ensureModel(join(tmp(), 'speech'), { ...source, diskBytes: 1e18 }, () => {}, never)).rejects.toThrow(/space/)
     expect(ranges).toEqual([])
   })
 })

@@ -10,7 +10,7 @@ export function buildRequest(r: Ask, model: ModelId) {
     max_tokens: 4000,
     thinking: { type: 'adaptive' as const },
     output_config: { effort: 'low' as const },
-    system: [{ type: 'text' as const, text: personaFor('claude'), cache_control: { type: 'ephemeral' as const } }],
+    system: [{ type: 'text' as const, text: personaFor('claude', r.name), cache_control: { type: 'ephemeral' as const } }],
     messages: [
       ...r.history.map(t => ({ role: t.role, content: t.text })),
       { role: 'user' as const, content: r.text },

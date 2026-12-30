@@ -1,5 +1,5 @@
 import {
-  ADDRESS, APOLOGY, CALLS, DENIALS, FILLERS, INSULT, LINKS, NAME_CALLING, NEGATIONS, PLEASE, PRAISE, RUDE_ORDER_WORDS,
+  ADDRESS, APOLOGY, CALLS, DENIALS, FILLERS, INSULT, LINKS, NAME_CALLING, NAMES, NEGATIONS, PLEASE, PRAISE, RUDE_ORDER_WORDS,
   RUDE_ORDERS, SWEAR, THANKS, type WordList
 } from './lexicon'
 import { tokenize } from './text'
@@ -13,6 +13,7 @@ const POLITE: [PolitenessSignal, string[][]][] = [
 const ORDERS = split(RUDE_ORDERS)
 const DENIED = split(DENIALS)
 const SOCIAL = split([PLEASE, THANKS, PRAISE, APOLOGY, RUDE_ORDERS, FILLERS].flat())
+const CHARACTER_NAMES = split(NAMES)
 const DECORATION = split([PLEASE, THANKS, FILLERS].flat())
 
 const matcher = ({ words, stems = [] }: WordList) => {
@@ -72,14 +73,22 @@ function without(tokens: string[], phrases: string[][]): string[] {
 export const stripSocial = (tokens: string[]): string[] =>
   without(tokens, SOCIAL).filter(w => !isSwear(w) && !isInsult(w) && !isRudeOrder(w))
 
+/** "Дань Хэн, который час": the name only says who is meant. In the middle of a phrase it stays: there it is what the question is about. */
+export function dropName(t: string[]): string[] {
+  const first = CHARACTER_NAMES.find(p => phraseAt(t, 0, p))
+  if (first) return t.slice(first.length)
+  const last = CHARACTER_NAMES.find(p => p.length <= t.length && phraseAt(t, t.length - p.length, p))
+  return last ? t.slice(0, -last.length) : t
+}
+
 /** Drops only "please", "thanks" and fillers. Every word that may be what the question is about stays: "чем питается осёл". */
 export const stripDecoration = (tokens: string[]): string[] => without(tokens, DECORATION)
 
 /** "Эй!", "ну", "хм": somebody calls, or the microphone caught a noise. */
 export const isOnlyCall = (s: string): boolean =>
-  readPoliteness(s).size === 0 && stripSocial(tokenize(s)).every(w => CALLS.has(w))
+  readPoliteness(s).size === 0 && dropName(stripSocial(tokenize(s))).every(w => CALLS.has(w))
 
 /** True when the phrase only expresses an attitude ("ты дурак", "спасибо") and asks for nothing. */
 export function isOnlySocial(s: string): boolean {
-  return readPoliteness(s).size > 0 && stripSocial(tokenize(s)).every(w => ADDRESS.has(w) || LINKS.has(w))
+  return readPoliteness(s).size > 0 && dropName(stripSocial(tokenize(s))).every(w => ADDRESS.has(w) || LINKS.has(w))
 }

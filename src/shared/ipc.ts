@@ -5,6 +5,7 @@ export const CH = {
   hit: 'companion:hit',
   gesture: 'companion:gesture',
   speech: 'companion:speech',
+  voice: 'companion:voice',
   menu: 'companion:menu',
   reload: 'companion:reload',
   say: 'companion:say' // handled in test mode only

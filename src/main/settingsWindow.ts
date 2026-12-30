@@ -7,7 +7,7 @@ import { modelAfterKey, providerOf, PROVIDERS, type Provider } from '../shared/m
 import type { UsageMeter } from './ai/usage'
 import { APP_ORIGIN } from './protocol'
 import type { KeyVault } from './secrets'
-import type { SpeechService } from './speech/service'
+import type { Hearing, VoiceService } from './speech/service'
 import { settingsSchema, type Preferences } from './store'
 import { lockNavigation } from './window'
 import type { Character } from '../shared/settings'
@@ -21,7 +21,7 @@ const CONSOLES: Record<Provider, string> = {
 const provider = z.enum(PROVIDERS)
 const PROGRESS_MS = 250
 
-export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; characters: Character[]; usage: UsageMeter; speech: SpeechService; icon: string }
+export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; characters: Character[]; usage: UsageMeter; speech: Hearing; voice: VoiceService; icon: string }
 
 export class SettingsWindow {
   #d: SettingsDeps
@@ -33,11 +33,11 @@ export class SettingsWindow {
     const ours = (e: IpcMainEvent | IpcMainInvokeEvent) => {
       if (e.sender !== this.#win?.webContents) throw new Error('Not the settings window')
     }
-    const { prefs, vaults, usage, speech } = d
+    const { prefs, vaults, usage, speech, voice } = d
     ipcMain.handle(CH.get, (e): SettingsView => {
       ours(e)
       const keys = { claude: vaults.claude.has(), openai: vaults.openai.has(), gemini: vaults.gemini.has() }
-      return { ...prefs.get(), keys, characters: d.characters, tokensToday: usage.today(), speech: speech.state }
+      return { ...prefs.get(), keys, characters: d.characters, tokensToday: usage.today(), speech: speech.state, voice: voice.state }
     })
     ipcMain.handle(CH.set, (e, change: unknown) => { ours(e); prefs.set(settingsSchema.partial().strict().parse(change)) })
     ipcMain.handle(CH.saveKey, (e, to: unknown, key: unknown) => {
@@ -49,10 +49,10 @@ export class SettingsWindow {
       return result
     })
     ipcMain.handle(CH.clearKey, (e, of: unknown) => { ours(e); vaults[provider.parse(of)].clear() })
-    ipcMain.on(CH.retrySpeech, e => { ours(e); void speech.prepare() })
+    ipcMain.on(CH.retrySpeech, e => { ours(e); void speech.prepare().then(() => voice.prepare()) })
     ipcMain.on(CH.openConsole, (e, of: unknown) => { ours(e); void shell.openExternal(CONSOLES[provider.parse(of)]) })
     prefs.onChange(() => this.#changed())
-    speech.onChange(() => this.#changed())
+    for (const m of [speech, voice]) m.onChange(() => this.#changed())
   }
 
   open(): void {

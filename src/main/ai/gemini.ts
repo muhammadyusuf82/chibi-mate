@@ -20,7 +20,7 @@ export const askGemini: AskProvider = (r, c) => {
     headers: { 'x-goog-api-key': c.apiKey },
     body: {
       model: c.model,
-      system_instruction: `${personaFor('gemini')}\n\n${moodLine(r.mood)}`,
+      system_instruction: `${personaFor('gemini', r.name)}\n\n${moodLine(r.mood)}`,
       input: withHistory(r),
       generation_config: { thinking_level: 'low', max_output_tokens: 4000 },
       stream: true,

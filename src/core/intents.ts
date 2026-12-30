@@ -1,11 +1,11 @@
 import type { ModelId, Provider } from '../shared/models'
 import { isAboutTime, isNumber, isUnit, markDecimals, parseDuration } from './duration'
-import { isOnlySocial, readPoliteness, stripSocial } from './politeness'
+import { dropName, isOnlySocial, readPoliteness, stripSocial } from './politeness'
 import { tokenize } from './text'
 
 type Simple =
   | 'time' | 'date' | 'greet' | 'bye' | 'howAreYou' | 'thanks' | 'praise' | 'apology' | 'dance' | 'joke' | 'chat'
-  | 'sleep' | 'wake' | 'help' | 'cancelTimer' | 'timerNeedsDuration' | 'whichModel'
+  | 'sleep' | 'wake' | 'help' | 'cancelTimer' | 'timerNeedsDuration' | 'whichModel' | 'name'
 
 export type Intent =
   | { kind: Simple }
@@ -23,7 +23,7 @@ const SIMPLE: [Simple, RegExp][] = [
   ['time', /^(который( сейчас)? час|сколько( сейчас)? врем(ени|я)|время|what time is it|whats the time|the time)( сейчас| now| right now)?$/],
   ['date', /^((какое|какой|какая)( сегодня| сейчас)? (число|день|дата)( недели)?( сегодня| сейчас)?|whats?( is)? (the date|todays date|the day)( today)?|what (day|date) is (it|today)( today)?)$/],
   ['howAreYou', /^(как( у тебя| твои)? дела|как( ты| поживаешь| настроение)|как ты( себя)?( чувствуешь| поживаешь)?|how are you( doing)?|hows it going)( сегодня| today)?$/],
-  ['greet', /^(привет|приветик|здравствуй|здравствуйте|хай|доброе утро|добрый (день|вечер)|hi|hello|good (morning|afternoon|evening))( mate| мэйт| мейт| there)?$/],
+  ['greet', /^(привет|приветик|здравствуй|здравствуйте|хай|доброе утро|добрый (день|вечер)|hi|hello|good (morning|afternoon|evening))( there)?$/],
   ['bye', /^(пока|до свидания|до встречи|увидимся|спокойной ночи|пока пока|bye|bye bye|goodbye|good night|see you( later)?)$/],
   ['dance', /^((станцуй|потанцуй|танцуй|станцевать|потанцевать)( для меня| мне| что нибудь)?|давай танцевать|dance( for me)?|do a dance)$/],
   ['joke', /^((расскажи|рассказать|давай)( мне)? (шутку|анекдот)|пошути|рассмеши меня|tell( me)? a joke|a joke|joke|make me laugh)$/],
@@ -31,6 +31,7 @@ const SIMPLE: [Simple, RegExp][] = [
   ['sleep', /^((иди|ложись) спать|спи|поспи|усни|go to sleep|sleep|take a nap)$/],
   ['wake', /^(проснись|просыпайся|подъем|вставай|wake up)$/],
   ['help', /^(помощь|помоги|что ты( еще)? умеешь( делать)?|что умеешь|что ты можешь( делать)?|help|what can you do)$/],
+  ['name', /^(как тебя зовут|как тебя звать|(какое )?твое имя|whats your name|what is your name)$/],
   ['cancelTimer', /^((отмени|останови|выключи|сбрось|убери|отменить|остановить|выключить) (все )?таймеры?|(cancel|stop) (the |all |my )?(timers?))$/],
   ['whichModel', /^(какая( у тебя)?( сейчас)?( ai)? модель( сейчас| у тебя| стоит)?|(на )?какой модели ты( сейчас)?( работаешь)?|(what|which) model are you( using| running)?( now)?|whats your model)$/]
 ]
@@ -64,7 +65,7 @@ const DAYTIME = new Set('утра дня вечера ночи am pm oclock'.spl
 const REMIND = /^(?:засеки|напомни(?: мне)? через|remind me in|(?=\S+ (?:minute|second|hour) timer))(?: (.+?))?(?: timer)?$/
 const OPEN = /^(?:открой|открыть|запусти|запустить|open|launch|start|run)(?: мне| the)? (.+)$/
 const MODAL = /^(?:(?:ты )?(?:можешь|сможешь|не мог бы|мог бы|не могла бы|могла бы)(?: ты)?|(?:can|could|would|will) you) /
-const HELLO = /^(?:привет|здравствуй|хай|hi|hello)(?: mate| мэйт| мейт)? (?=\S)/
+const HELLO = /^(?:привет|здравствуй|хай|hi|hello) (?=\S)/
 
 export function matchIntent(s: string): Intent | null {
   if (isOnlySocial(s)) {
@@ -73,8 +74,10 @@ export function matchIntent(s: string): Intent | null {
     for (const kind of ['apology', 'thanks', 'praise'] as const) if (p.has(kind)) return { kind }
     return null
   }
-  const said = stripSocial(tokenize(markDecimals(s))).join(' ')
-  return match(said) ?? (HELLO.test(said) ? match(said.replace(HELLO, '')) : null)
+  const all = stripSocial(tokenize(markDecimals(s))).join(' ')
+  const said = dropName(all.split(' ')).join(' ')
+  const asked = match(said) ?? (HELLO.test(said) ? match(dropName(said.replace(HELLO, '').split(' ')).join(' ')) : null)
+  return asked ?? (said === all ? null : match(all)) // "открой Mate": here the name was needed
 }
 
 function match(said: string): Intent | null {

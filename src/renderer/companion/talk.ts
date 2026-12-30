@@ -4,7 +4,7 @@ import type { CharacterCue, Lang } from '../../shared/types'
 
 export interface TalkVoice {
   readonly talking: boolean
-  speak(text: string, lang: Lang): void
+  speak(text: string, lang: Lang, laugh?: boolean): void
   feed(delta: string): void
   finish(): void
   /** Forget the unfinished sentence, keep saying the rest. */
@@ -89,7 +89,7 @@ export class Talk {
       if (!this.#quiet) this.#voice.finish()
     } else {
       this.#begin()
-      if (!this.#quiet) this.#voice.speak(e.text, e.lang)
+      if (!this.#quiet) this.#voice.speak(e.text, e.lang, e.key === 'joke')
     }
     this.#streaming = false
     this.#text = e.text

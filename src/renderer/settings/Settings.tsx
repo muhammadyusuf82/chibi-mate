@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Settings as Values, SettingsView, SpeechState } from '../../shared/settings'
 import { modelName, modelsOf, PROVIDER_NAMES, providerOf, PROVIDERS, type ModelId, type Provider } from '../../shared/models'
-import type { Character } from '../../shared/settings'
-
-const CHARACTER_NAMES: Record<Character, string> = { hat: '2D: в шляпе', horns: '2D: с рожками', green: '2D: с зелёными волосами' }
+import { CHARACTER_INFO } from '../../shared/characters'
 
 /** Dollars for a million tokens: question / answer. */
 const ABOUT: Record<ModelId, { about: string; price: string }> = {
@@ -56,7 +54,8 @@ export function Settings() {
         <h1>Mate</h1>
         <p>Нажми на персонажа и держи, пока говоришь. Перетащить можно мышкой, меню открывает правая кнопка.</p>
       </header>
-      <Speech state={view.speech} />
+      <Model state={view.speech} title="Слух" what="модель речи" mb={167} disk={420} after="После этого речь распознаётся без интернета." />
+      <Model state={view.voice} title="Голос" what="голоса" mb={129} disk={290} after="Пока говорит голос Windows." />
       <Minds view={view} onModel={model => void set({ model })} onKey={refresh} />
       {view.characters.length > 0 && (
         <fieldset>
@@ -64,7 +63,7 @@ export function Settings() {
           {view.characters.map(character => (
             <label key={character} className="check">
               <input type="radio" name="look" checked={view.look === '2d' && view.character === character} onChange={() => void set({ look: '2d', character })} />
-              {CHARACTER_NAMES[character]}
+              2D: {CHARACTER_INFO[character].name.ru}
             </label>
           ))}
           <p className="hint">2D: стикеры меняются по настроению и разговору. Сам не ходит, мышкой двигается влево и вправо.</p>
@@ -92,22 +91,22 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section><h2>{title}</h2>{children}</section>
 }
 
-function Speech({ state }: { state: SpeechState }) {
+function Model({ state, title, what, mb: size, disk, after }: { state: SpeechState; title: string; what: string; mb: number; disk: number; after: string }) {
   if (state.phase === 'ready') return null
   if (state.phase === 'failed') {
     return (
-      <Section title="Слух">
-        <p role="alert">Не удалось скачать модель речи. Проверь интернет и место на диске (нужно 420 МБ).</p>
+      <Section title={title}>
+        <p role="alert">Не удалось скачать {what}. Проверь интернет и место на диске (нужно {disk} МБ).</p>
         <button type="button" onClick={() => window.settings.retrySpeech()}>Попробовать ещё раз</button>
       </Section>
     )
   }
   const mb = (bytes: number) => Math.round(bytes / 1e6)
   return (
-    <Section title="Слух">
+    <Section title={title}>
       {state.phase === 'unpack'
-        ? <><progress /><p className="hint">Распаковываю модель речи. Это займёт до минуты.</p></>
-        : <><progress value={state.done} max={state.total} /><p className="hint">Скачиваю модель речи: {mb(state.done)} из {Math.max(167, mb(state.total))} МБ. После этого речь распознаётся без интернета.</p></>}
+        ? <><progress /><p className="hint">Распаковываю {what}. Это займёт до минуты.</p></>
+        : <><progress value={state.done} max={state.total} /><p className="hint">Скачиваю {what}: {mb(state.done)} из {Math.max(size, mb(state.total))} МБ. {after}</p></>}
     </Section>
   )
 }
