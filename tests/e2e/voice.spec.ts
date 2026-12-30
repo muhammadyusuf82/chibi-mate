@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { DEFAULT_SETTINGS } from '../../src/main/store'
-import { launch, newProfile } from './launch'
+import { launch, newProfile, pageNamed } from './launch'
 
 const MODEL = resolve('models/voice')
 
@@ -31,5 +31,19 @@ test('отвечает своим голосом, а не голосом Windows
 test('пока голос не скачан, говорит Windows', async () => {
   const { app, companion } = await launch()
   expect(await companion.evaluate(() => window.mate.voice('Привет', 'ru', false))).toBeNull()
+  await app.close()
+})
+
+test('голос можно послушать в настройках', async () => {
+  test.skip(!existsSync(join(MODEL, 'voice.bin')), 'нужны models/voice')
+  const { app } = await launch(newProfile(), { MATE_VOICE_MODEL: MODEL, MATE_FIRST_RUN: '1' }, ['--mute-audio'])
+  const page = await pageNamed(app, 'settings')
+  await page.evaluate(() => {
+    const w = window as any, start = AudioBufferSourceNode.prototype.start
+    w.heard = []
+    AudioBufferSourceNode.prototype.start = function (...a) { w.heard.push(this.buffer!.duration); return start.apply(this, a) }
+  })
+  await page.getByRole('button', { name: 'Послушать' }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).heard[0]), { timeout: 20_000 }).toBeGreaterThan(0.8)
   await app.close()
 })

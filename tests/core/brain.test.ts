@@ -1,6 +1,7 @@
 import { AnswerCache } from '../../src/core/answerCache'
 import { Brain, type AiPort, type AiResult, type BrainEvent } from '../../src/core/brain'
 import { initialMood } from '../../src/core/mood'
+import type { Temper } from '../../src/shared/characters'
 import type { ModelId, Provider } from '../../src/shared/models'
 
 const T = new Date(2026, 11, 29, 14, 5).getTime()
@@ -9,13 +10,14 @@ function setup(politeness = 20, answer: AiResult = { ok: true, text: 'Потом
   let now = T
   let model: ModelId = 'claude-haiku-5-5'
   let name = { ru: 'Дань Хэн', en: 'Dan Heng' }
+  let nature: { about: string; temper: Temper } = { about: '', temper: 'normal' }
   const events: BrainEvent[] = []
   const ask = vi.fn<AiPort['ask']>(async (_r, onText) => { onText('Потому '); return answer })
   const actions = {
     startTimer: vi.fn(), cancelTimers: vi.fn(() => 0),
     openApp: vi.fn(async (n: string) => (n === 'калькулятор' ? 'opened' as const : 'not-found' as const)),
     getModel: () => model, setModel: vi.fn((m: ModelId) => { model = m }),
-    hasKey: (p: Provider) => keys.includes(p), getName: () => name
+    hasKey: (p: Provider) => keys.includes(p), getPersona: () => ({ name, ...nature })
   }
   const cache = new AnswerCache()
   const brain = new Brain({
@@ -23,7 +25,7 @@ function setup(politeness = 20, answer: AiResult = { ok: true, text: 'Потом
   })
   const cues = () => events.flatMap(e => (e.type === 'cue' ? [e.cue] : []))
   const done = () => events.flatMap(e => (e.type === 'done' ? [e] : []))
-  return { brain, ask, actions, cache, events, cues, done, pass: (ms: number) => { now += ms }, rename: (ru: string, en: string) => { name = { ru, en } } }
+  return { brain, ask, actions, cache, events, cues, done, pass: (ms: number) => { now += ms }, rename: (ru: string, en: string) => { name = { ru, en } }, become: (n: Partial<typeof nature>) => { nature = { ...nature, ...n } } }
 }
 
 test('время отвечает сам', async () => {
@@ -221,4 +223,28 @@ test('AI знает имя персонажа, а кеш у каждого пе�
   s.rename('Дань Хэн', 'Dan Heng')
   await s.brain.hear('почему небо голубое')
   expect(s.ask).toHaveBeenCalledTimes(2)
+})
+test('имя, которое дал пользователь, тоже имя', async () => {
+  const s = setup()
+  s.rename('Барон Мурр', 'Барон Мурр')
+  await s.brain.hear('Барон Мурр, который час?')
+  await s.brain.hear('Барон Мурр!')
+  await s.brain.hear('как тебя зовут')
+  expect(s.ask).not.toHaveBeenCalled()
+  expect(s.done()[0]!.text).toContain('14:05')
+  expect(s.done()[2]!.text).toContain('Барон Мурр')
+})
+test('другой характер отвечает заново: без старого кеша и старого разговора', async () => {
+  const s = setup()
+  await s.brain.hear('почему небо голубое')
+  s.become({ about: 'Ворчливый моряк' })
+  await s.brain.hear('почему небо голубое')
+  expect(s.ask).toHaveBeenCalledTimes(2)
+  expect(s.ask.mock.calls[1]![0]).toMatchObject({ about: 'Ворчливый моряк', history: [] })
+})
+test('обидчивый доходит до обиды быстрее', async () => {
+  const s = setup(0)
+  s.become({ temper: 'touchy' })
+  await s.brain.hear('ты дурак')
+  expect(s.brain.mood.politeness).toBe(-30)
 })

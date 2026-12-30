@@ -73,11 +73,12 @@ function without(tokens: string[], phrases: string[][]): string[] {
 export const stripSocial = (tokens: string[]): string[] =>
   without(tokens, SOCIAL).filter(w => !isSwear(w) && !isInsult(w) && !isRudeOrder(w))
 
-/** "Дань Хэн, который час": the name only says who is meant. In the middle of a phrase it stays: there it is what the question is about. */
-export function dropName(t: string[]): string[] {
-  const first = CHARACTER_NAMES.find(p => phraseAt(t, 0, p))
+/** "Дань Хэн, который час": the name only says who is meant. In the middle of a phrase it stays: there it is what the question is about. `own` are names given by the user, in tokens. */
+export function dropName(t: string[], own: string[] = []): string[] {
+  const names = own.length ? [...split(own), ...CHARACTER_NAMES] : CHARACTER_NAMES
+  const first = names.find(p => phraseAt(t, 0, p))
   if (first) return t.slice(first.length)
-  const last = CHARACTER_NAMES.find(p => p.length <= t.length && phraseAt(t, t.length - p.length, p))
+  const last = names.find(p => p.length <= t.length && phraseAt(t, t.length - p.length, p))
   return last ? t.slice(0, -last.length) : t
 }
 
@@ -85,10 +86,10 @@ export function dropName(t: string[]): string[] {
 export const stripDecoration = (tokens: string[]): string[] => without(tokens, DECORATION)
 
 /** "Эй!", "ну", "хм": somebody calls, or the microphone caught a noise. */
-export const isOnlyCall = (s: string): boolean =>
-  readPoliteness(s).size === 0 && dropName(stripSocial(tokenize(s))).every(w => CALLS.has(w))
+export const isOnlyCall = (s: string, own?: string[]): boolean =>
+  readPoliteness(s).size === 0 && dropName(stripSocial(tokenize(s)), own).every(w => CALLS.has(w))
 
 /** True when the phrase only expresses an attitude ("ты дурак", "спасибо") and asks for nothing. */
-export function isOnlySocial(s: string): boolean {
-  return readPoliteness(s).size > 0 && dropName(stripSocial(tokenize(s))).every(w => ADDRESS.has(w) || LINKS.has(w))
+export function isOnlySocial(s: string, own?: string[]): boolean {
+  return readPoliteness(s).size > 0 && dropName(stripSocial(tokenize(s)), own).every(w => ADDRESS.has(w) || LINKS.has(w))
 }

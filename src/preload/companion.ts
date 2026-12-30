@@ -16,6 +16,7 @@ const bridge: MateBridge = {
   speech: (pcm, press) => ipcRenderer.send(CH.speech, pcm, press),
   voice: (text, lang, laugh) => ipcRenderer.invoke(CH.voice, text, lang, laugh),
   openMenu: () => ipcRenderer.send(CH.menu),
+  press: button => ipcRenderer.send(CH.button, button),
   reload: () => ipcRenderer.send(CH.reload),
   ...(test && { say: (text: string) => ipcRenderer.send(CH.say, text) })
 }

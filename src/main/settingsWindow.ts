@@ -10,7 +10,10 @@ import type { KeyVault } from './secrets'
 import type { Hearing, VoiceService } from './speech/service'
 import { settingsSchema, type Preferences } from './store'
 import { lockNavigation } from './window'
-import type { Character } from '../shared/settings'
+import type { MoodLevel } from '../shared/types'
+import { choiceOf, VOICES, type Who } from '../shared/characters'
+import { ownIdSchema, profileSchema, whoSchema, type Cast } from './cast'
+import { Speaker } from './speech/speaker'
 
 /** The only pages this window can open in the browser. */
 const CONSOLES: Record<Provider, string> = {
@@ -21,7 +24,7 @@ const CONSOLES: Record<Provider, string> = {
 const provider = z.enum(PROVIDERS)
 const PROGRESS_MS = 250
 
-export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; characters: Character[]; usage: UsageMeter; speech: Hearing; voice: VoiceService; icon: string }
+export interface SettingsDeps { prefs: Preferences; vaults: Record<Provider, KeyVault>; cast: Cast; onScreen: () => { who: Who; mood: MoodLevel }; usage: UsageMeter; speech: Hearing; voice: VoiceService; icon: string }
 
 export class SettingsWindow {
   #d: SettingsDeps
@@ -33,11 +36,12 @@ export class SettingsWindow {
     const ours = (e: IpcMainEvent | IpcMainInvokeEvent) => {
       if (e.sender !== this.#win?.webContents) throw new Error('Not the settings window')
     }
-    const { prefs, vaults, usage, speech, voice } = d
+    const { prefs, vaults, cast, usage, speech, voice } = d
+    const speaker = new Speaker(voice)
     ipcMain.handle(CH.get, (e): SettingsView => {
       ours(e)
       const keys = { claude: vaults.claude.has(), openai: vaults.openai.has(), gemini: vaults.gemini.has() }
-      return { ...prefs.get(), keys, characters: d.characters, tokensToday: usage.today(), speech: speech.state, voice: voice.state }
+      return { ...prefs.get(), keys, ...d.onScreen(), cast: cast.cards(), tokensToday: usage.today(), speech: speech.state, voice: voice.state }
     })
     ipcMain.handle(CH.set, (e, change: unknown) => { ours(e); prefs.set(settingsSchema.partial().strict().parse(change)) })
     ipcMain.handle(CH.saveKey, (e, to: unknown, key: unknown) => {
@@ -51,6 +55,19 @@ export class SettingsWindow {
     ipcMain.handle(CH.clearKey, (e, of: unknown) => { ours(e); vaults[provider.parse(of)].clear() })
     ipcMain.on(CH.retrySpeech, e => { ours(e); void speech.prepare().then(() => voice.prepare()) })
     ipcMain.on(CH.openConsole, (e, of: unknown) => { ours(e); void shell.openExternal(CONSOLES[provider.parse(of)]) })
+    ipcMain.handle(CH.setProfile, (e, who: unknown, change: unknown) => { ours(e); cast.setProfile(whoSchema.parse(who), profileSchema.partial().strict().parse(change)) })
+    ipcMain.handle(CH.saveCharacter, (e, id: unknown, draft: unknown) => {
+      ours(e)
+      const who = cast.save(ownIdSchema.nullable().parse(id), draft)
+      prefs.set(choiceOf(who))
+      return who
+    })
+    ipcMain.handle(CH.removeCharacter, (e, id: unknown) => { ours(e); cast.remove(ownIdSchema.parse(id)) })
+    ipcMain.handle(CH.tryVoice, (e, n: unknown) => {
+      ours(e)
+      return speaker.say('Привет! Вот так я звучу.', 'ru', { voice: z.number().int().min(0).max(VOICES - 1).parse(n), mood: 'friendly' })
+    })
+    cast.onChange(() => this.#changed())
     prefs.onChange(() => this.#changed())
     for (const m of [speech, voice]) m.onChange(() => this.#changed())
   }
@@ -58,8 +75,8 @@ export class SettingsWindow {
   open(): void {
     if (this.#win) return this.#win.show()
     const win = this.#win = new BrowserWindow({
-      width: 520, height: 760, minWidth: 420, minHeight: 480,
-      show: false, title: 'Mate: настройки', icon: this.#d.icon, autoHideMenuBar: true, backgroundColor: '#fbf6ee',
+      width: 640, height: 800, minWidth: 460, minHeight: 480,
+      show: false, title: 'Mate: настройки', icon: this.#d.icon, autoHideMenuBar: true, backgroundColor: '#fff6ec',
       webPreferences: { preload: join(__dirname, '../preload/settings.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
     })
     win.removeMenu()

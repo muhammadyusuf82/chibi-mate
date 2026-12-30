@@ -6,14 +6,18 @@ import { launch, newProfile, pageNamed } from './launch'
 const KEY = 'sk-ant-api03-test_key-1234567890'
 
 /** A profile that has never been started. */
-async function firstRun(profile = newProfile()) {
+async function firstRun(tab: string | null = 'Ум') {
+  const profile = newProfile()
   const started = await launch(profile, { MATE_FIRST_RUN: '1' })
-  return { ...started, profile, settings: await pageNamed(started.app, 'settings') }
+  const settings = await pageNamed(started.app, 'settings')
+  if (tab) await settings.getByRole('tab', { name: tab }).click()
+  return { ...started, profile, settings }
 }
 
 test('первый запуск: настройки открываются сами, но только один раз', async () => {
-  const { app, profile, settings } = await firstRun()
-  await expect(settings.getByRole('heading', { name: 'Mate' })).toBeVisible()
+  const { app, profile, settings } = await firstRun(null)
+  await expect(settings.getByRole('heading', { level: 1 })).toHaveText(/Пом-Пом|Мейт/)
+  await settings.getByRole('tab', { name: 'Ум' }).click()
   await expect(settings.getByText('Без ключа')).toContainText('таймер')
   await app.close()
 
@@ -53,6 +57,7 @@ test('модель, лимит и тихий режим сохраняются, 
   await settings.getByRole('radio', { name: /Opus 5\.6/ }).check()
   await settings.getByLabel(/Дневной лимит/).fill('50000')
   await settings.getByLabel(/Дневной лимит/).blur()
+  await settings.getByRole('tab', { name: 'Звук' }).click()
   await settings.getByLabel('Тихий режим').check()
   await expect.poll(() => JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8')))
     .toMatchObject({ model: 'claude-opus-5-6', dailyTokenLimit: 50_000, quiet: true })

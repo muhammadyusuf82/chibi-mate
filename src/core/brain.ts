@@ -1,4 +1,5 @@
 import { cheapestOf, modelName, modelsOf, PROVIDER_NAMES, providerOf, PROVIDERS, type ModelId, type Provider } from '../shared/models'
+import type { Name, Persona } from '../shared/characters'
 import type { CharacterCue, Lang, MoodLevel, Turn } from '../shared/types'
 import { isCacheable, type AnswerCache } from './answerCache'
 import { formatDuration } from './duration'
@@ -15,13 +16,11 @@ export type AiResult = { ok: true; text: string } | { ok: false; reason: AiFailu
 
 export interface AiPort {
   ask(
-    r: { text: string; lang: Lang; mood: MoodLevel; name: Name; history: Turn[] },
+    r: { text: string; lang: Lang; mood: MoodLevel; name: Name; about: string; history: Turn[] },
     onText: (delta: string) => void,
     signal: AbortSignal
   ): Promise<AiResult>
 }
-
-export type Name = { ru: string; en: string }
 
 export interface ActionPort {
   startTimer(ms: number): void
@@ -30,8 +29,8 @@ export interface ActionPort {
   getModel(): ModelId
   setModel(m: ModelId): void
   hasKey(p: Provider): boolean
-  /** What the character on the screen is called. */
-  getName(): Name
+  /** Who is on the screen. */
+  getPersona(): Pick<Persona, 'name' | 'about' | 'temper'>
 }
 
 export type BrainEvent =
@@ -60,6 +59,8 @@ export class Brain {
   #mood: MoodState
   #history: Turn[] = []
   #historyAt = 0
+  /** Whose words are in the history. */
+  #historyOf = ''
   #running: AbortController | null = null
 
   constructor(d: BrainDeps) {
@@ -87,13 +88,15 @@ export class Brain {
     this.interrupt()
     const run = this.#running = new AbortController()
 
-    if (isOnlyCall(text)) {
+    const { name, temper } = this.#d.actions.getPersona()
+    const called = [...new Set([name.ru, name.en].map(n => tokenize(n).join(' ')))].filter(Boolean)
+    if (isOnlyCall(text, called)) {
       return this.#say('listening', { lang: detectLang(text), level: moodLevel(this.#mood, this.#d.now()), polite: false, current: () => true })
     }
 
     const signals = readPoliteness(text)
     const rude = signals.has('insult') || signals.has('swear')
-    this.#mood = hear(this.#mood, signals, this.#d.now())
+    this.#mood = hear(this.#mood, signals, this.#d.now(), temper)
     const t: Turnaround = {
       lang: detectLang(text),
       level: moodLevel(this.#mood, this.#d.now()),
@@ -102,10 +105,10 @@ export class Brain {
     }
 
     if (rude) this.#cue('hurt')
-    if (isOnlySocial(text) && rude) return this.#say(signals.has('insult') ? 'insulted' : 'swearing', t)
-    const intent = matchIntent(text)
+    if (isOnlySocial(text, called) && rude) return this.#say(signals.has('insult') ? 'insulted' : 'swearing', t)
+    const intent = matchIntent(text, called)
     if (intent) return this.#act(intent, t)
-    if (isOnlySocial(text)) return this.#say('listening', t)
+    if (isOnlySocial(text, called)) return this.#say('listening', t)
     return this.#think(text, t, run.signal)
   }
 
@@ -139,7 +142,7 @@ export class Brain {
         return this.#switchTo(providerOf(model) === i.provider ? model : cheapestOf(i.provider), t)
       }
       case 'name':
-        return this.#say('name', t, { name: actions.getName()[t.lang] })
+        return this.#say('name', t, { name: actions.getPersona().name[t.lang] })
       case 'whichModel':
         return this.#say('whichModel', t, { model: modelName(actions.getModel()) })
       case 'dance':
@@ -169,10 +172,13 @@ export class Brain {
 
   async #think(text: string, t: Turnaround, signal: AbortSignal): Promise<void> {
     const { ai, actions, cache, now } = this.#d
-    if (now() - this.#historyAt > HISTORY_TTL) this.#history = []
     const model = actions.getModel()
-    const name = actions.getName()
-    const scope = `${model}|${name.en}`
+    const { name, about } = actions.getPersona()
+    const nature = about ? `${name.en}|${hash(about)}` : name.en
+    // somebody else, or somebody changed: old answers would set the wrong tone
+    if (now() - this.#historyAt > HISTORY_TTL || nature !== this.#historyOf) this.#history = []
+    this.#historyOf = nature
+    const scope = `${model}|${nature}`
 
     const known = cache.get(text, now(), scope)
     if (known !== null) {
@@ -182,7 +188,7 @@ export class Brain {
 
     this.#cue('think')
     let talking = false
-    const result = await ai.ask({ text, lang: t.lang, mood: t.level, name, history: this.#history }, delta => {
+    const result = await ai.ask({ text, lang: t.lang, mood: t.level, name, about, history: this.#history }, delta => {
       if (!t.current()) return
       if (!talking) { talking = true; this.#cue('talk') }
       this.#d.emit({ type: 'text', delta })
@@ -210,6 +216,13 @@ export class Brain {
   #say(key: ReplyKey, t: Turnaround, vars: Record<string, string> = {}): void {
     this.#d.emit({ type: 'done', text: reply(key, t.lang, t.level, this.#d.random, vars), lang: t.lang, source: 'local', key })
   }
+}
+
+/** A short fingerprint; answers given in one manner must not be repeated in another. */
+function hash(s: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(36)
 }
 
 /** What there is to choose from: the models at hand, then the other AIs. */

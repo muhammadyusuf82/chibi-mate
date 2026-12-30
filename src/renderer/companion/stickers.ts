@@ -1,5 +1,6 @@
 import type { ReplyKey } from '../../core/replies'
 import type { Character } from '../../shared/settings'
+import type { OwnSheet, Slot } from '../../shared/characters'
 import type { CharacterCue, MoodLevel } from '../../shared/types'
 
 /** The feelings there are stickers for. */
@@ -44,10 +45,10 @@ export function pickSticker(s: { cue: CharacterCue; mood: MoodLevel; reply: Repl
   return s.cue === 'sit' ? 'snack' : 'calm'
 }
 
-/** One character: its files in resources/stickers/<name>, and which of them shows each feeling. */
+/** One character: its files, and which of them shows each feeling; several take turns. */
 export interface Sheet {
   files: readonly string[]
-  picture: Record<Feeling, string>
+  picture: Record<Feeling, string | readonly string[]>
   /** Where "z z z" starts, counted from between the feet. */
   snore: { x: number; y: number }
   /** The sleeping picture is another one with its sides cut away. */
@@ -83,6 +84,29 @@ export const SHEETS: Record<Character, Sheet> = {
       wave: 'flame', like: 'flame', done: 'flame', love: 'flame', party: 'flame', sing: 'flame',
       snack: 'cosy', sleep: 'cosy'
     },
+    snore: { x: 56, y: -118 }
+  }
+}
+
+const SLOT_OF: Record<Feeling, Slot> = {
+  calm: 'calm', angry: 'angry', teach: 'talk', search: 'think', question: 'ask', shock: 'surprised',
+  cry: 'sad', tears: 'sad', pout: 'angry', snack: 'rest', sleep: 'rest',
+  wave: 'happy', like: 'happy', love: 'happy', done: 'happy', party: 'happy', sing: 'happy'
+}
+/** What stands in for an occasion the user has left empty; in the end everything is the calm picture. */
+const INSTEAD: Record<Slot, Slot[]> = {
+  calm: [], happy: ['talk'], talk: ['happy'], think: ['ask'], ask: ['think', 'surprised'], surprised: ['ask', 'sad'], sad: ['surprised'], angry: ['sad'], rest: []
+}
+
+/** The sheet of a character made by the user. */
+export function sheetOf({ count, slots }: Pick<OwnSheet, 'count' | 'slots'>): Sheet {
+  const pictures = (slot: Slot): string[] => {
+    const found = [slot, ...INSTEAD[slot], 'calm' as const].map(s => slots[s]).find(p => p.length > 0) ?? [0]
+    return found.map(String)
+  }
+  return {
+    files: Array.from({ length: count }, (_, i) => String(i)),
+    picture: Object.fromEntries(FEELINGS.map(f => [f, pictures(SLOT_OF[f])])) as Record<Feeling, string[]>,
     snore: { x: 56, y: -118 }
   }
 }

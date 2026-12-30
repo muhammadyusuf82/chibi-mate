@@ -1,7 +1,5 @@
 import { spoken } from '../../core/spoken'
 import type { Clip } from '../../shared/bridge'
-import { infoOf } from '../../shared/characters'
-import type { Character } from '../../shared/settings'
 import type { Lang, MoodLevel } from '../../shared/types'
 import type { ModelService } from './service'
 
@@ -19,7 +17,7 @@ const TIMEOUT_MS = 20_000
 const REMEMBERED = 100
 const SHORT_S = 8
 
-export interface Manner { who: Character | null; mood: MoodLevel; laugh?: boolean }
+export interface Manner { /** counted from 0 */ voice: number; mood: MoodLevel; laugh?: boolean }
 
 /** Gives every character its own voice. null means "let Windows speak": no model yet, or something went wrong. */
 export class Speaker {
@@ -31,11 +29,11 @@ export class Speaker {
     this.#model = model
   }
 
-  async say(text: string, lang: Lang, { who, mood, laugh }: Manner): Promise<Clip | null> {
+  async say(text: string, lang: Lang, { voice, mood, laugh }: Manner): Promise<Clip | null> {
     if (this.#model.state.phase !== 'ready' || !/[\p{L}\p{N}]/u.test(text)) return null
     const { tempo, pitch } = MANNER[mood]
     // played back faster, the sound gets higher; the model makes up for the tempo
-    const order: VoiceOrder = { text: spoken(text, lang) + (laugh ? ' <laugh>' : ''), lang, sid: infoOf(who).voice, speed: tempo / pitch }
+    const order: VoiceOrder = { text: spoken(text, lang) + (laugh ? ' <laugh>' : ''), lang, sid: voice, speed: tempo / pitch }
     const key = JSON.stringify(order)
     const known = this.#known.get(key)
     if (known) return known

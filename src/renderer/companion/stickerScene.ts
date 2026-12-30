@@ -25,6 +25,8 @@ export class StickerScene implements Figure {
   #variant = 0
   #mouth = 0
   #shown = ''
+  #feeling = ''
+  #turn = 0
   #shownAt = -Infinity
   #timer: number | undefined
 
@@ -37,7 +39,7 @@ export class StickerScene implements Figure {
 
   async load(): Promise<void> {
     await Promise.all(this.#sheet.files.map(async name => {
-      const image = await createImageBitmap(await (await fetch(`/stickers/${this.#folder}/${name}.webp`)).blob())
+      const image = await createImageBitmap(await (await fetch(`${this.#folder}/${name}.webp`)).blob())
       const small = new OffscreenCanvas(ALPHA_GRID, ALPHA_GRID).getContext('2d', { willReadFrequently: true })!
       small.drawImage(image, 0, 0, ALPHA_GRID, ALPHA_GRID)
       this.#alpha.set(name, small.getImageData(0, 0, ALPHA_GRID, ALPHA_GRID).data)
@@ -71,7 +73,9 @@ export class StickerScene implements Figure {
     const now = performance.now()
     const feeling = pickSticker({ cue: this.#cue, mood: this.#mood, reply: this.#reply, variant: this.#variant })
     const asleep = feeling === 'sleep'
-    const next = this.#sheet.picture[feeling]
+    if (feeling !== this.#feeling) { this.#feeling = feeling; this.#turn++ }
+    const choice = [this.#sheet.picture[feeling]].flat()
+    const next = choice[this.#turn % choice.length]!
     if (next !== this.#shown) { this.#shown = next; this.#shownAt = now } // pops only when the picture changes
     Object.assign(this.#canvas.dataset, { sticker: feeling, picture: next })
 

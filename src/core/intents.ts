@@ -67,16 +67,16 @@ const OPEN = /^(?:открой|открыть|запусти|запустить|
 const MODAL = /^(?:(?:ты )?(?:можешь|сможешь|не мог бы|мог бы|не могла бы|могла бы)(?: ты)?|(?:can|could|would|will) you) /
 const HELLO = /^(?:привет|здравствуй|хай|hi|hello) (?=\S)/
 
-export function matchIntent(s: string): Intent | null {
-  if (isOnlySocial(s)) {
+export function matchIntent(s: string, own?: string[]): Intent | null {
+  if (isOnlySocial(s, own)) {
     const p = readPoliteness(s)
     if (p.has('insult') || p.has('swear')) return null
     for (const kind of ['apology', 'thanks', 'praise'] as const) if (p.has(kind)) return { kind }
     return null
   }
   const all = stripSocial(tokenize(markDecimals(s))).join(' ')
-  const said = dropName(all.split(' ')).join(' ')
-  const asked = match(said) ?? (HELLO.test(said) ? match(dropName(said.replace(HELLO, '').split(' ')).join(' ')) : null)
+  const said = dropName(all.split(' '), own).join(' ')
+  const asked = match(said) ?? (HELLO.test(said) ? match(dropName(said.replace(HELLO, '').split(' '), own).join(' ')) : null)
   return asked ?? (said === all ? null : match(all)) // "открой Mate": here the name was needed
 }
 

@@ -9,6 +9,10 @@ const bridge: SettingsBridge = {
   clearKey: provider => ipcRenderer.invoke(CH.clearKey, provider),
   retrySpeech: () => ipcRenderer.send(CH.retrySpeech),
   openConsole: provider => ipcRenderer.send(CH.openConsole, provider),
+  setProfile: (who, change) => ipcRenderer.invoke(CH.setProfile, who, change),
+  saveCharacter: (id, draft) => ipcRenderer.invoke(CH.saveCharacter, id, draft),
+  removeCharacter: id => ipcRenderer.invoke(CH.removeCharacter, id),
+  tryVoice: voice => ipcRenderer.invoke(CH.tryVoice, voice),
   onChange: cb => {
     const listener = () => cb()
     ipcRenderer.on(CH.changed, listener)

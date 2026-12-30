@@ -28,7 +28,7 @@ export const askOpenAi: AskProvider = (r, c) => {
     headers: { authorization: `Bearer ${c.apiKey}` },
     body: {
       model: c.model,
-      instructions: personaFor('openai', r.name),
+      instructions: personaFor('openai', r),
       input: [
         ...r.history.map(t => ({ role: t.role, content: t.text })),
         { role: 'user', content: r.text },

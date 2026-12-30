@@ -7,7 +7,7 @@ import { Brain, type AiPort, type BrainEvent } from '../core/brain'
 import { initialMood, moodLevel, type MoodState } from '../core/mood'
 import { reply, type ReplyKey } from '../core/replies'
 import { tokenize } from '../core/text'
-import { GESTURES, ZONES, type CompanionEvent, type GestureEvent, type Zone } from '../shared/bridge'
+import { BUTTONS, GESTURES, ZONES, type CompanionEvent, type GestureEvent, type Zone } from '../shared/bridge'
 import { CH } from '../shared/ipc'
 import type { CharacterCue, Lang, MoodLevel } from '../shared/types'
 import { findApp, scanStartMenu, scanStoreApps, type AppEntry } from './apps'
@@ -18,8 +18,9 @@ import { Speaker } from './speech/speaker'
 import { JsonStore, type Preferences } from './store'
 import { Timers } from './timers'
 import type { Provider } from '../shared/models'
-import { infoOf, whoIs } from '../shared/characters'
-import type { Character, Look } from '../shared/settings'
+import { choiceOf, whoIs, type Who } from '../shared/characters'
+import type { Look } from '../shared/settings'
+import type { Cast } from './cast'
 import { COMPANION_SIZE, createCompanionWindow, setClickThrough, TEST_MODE, showLook } from './window'
 
 const moment = z.number().nullable()
@@ -39,11 +40,11 @@ export interface CompanionDeps {
   prefs: Preferences
   ai: AiPort
   hasKey: (p: Provider) => boolean
-  /** The flat characters whose pictures are installed. */
-  characters: Character[]
+  cast: Cast
   speech: Hearing
   voice: VoiceService
   openMenu: (win: BrowserWindow) => void
+  openSettings: () => void
 }
 
 /** The character: its window, its body on the desktop, its brain and everything it is told. */
@@ -93,7 +94,7 @@ export class Companion {
         getModel: () => d.prefs.get().model,
         setModel: model => d.prefs.set({ model }),
         hasKey: d.hasKey,
-        getName: () => infoOf(this.#who()).name
+        getPersona: () => d.cast.persona(this.who)
       }
     })
 
@@ -104,14 +105,16 @@ export class Companion {
     }
     this.#place()
     this.#listen()
-    d.prefs.onChange(() => {
+    const follow = () => {
       this.#sendPrefs()
       if (this.#wantedPage() === this.#page) return
       this.#page = this.#wantedPage()
       this.#brain.interrupt()
       this.#wake()
       showLook(this.window, this.#page)
-    })
+    }
+    d.prefs.onChange(follow)
+    d.cast.onChange(follow)
     this.#step()
     setInterval(() => this.#timers.check(), 1000)
     powerMonitor.on('resume', () => this.#timers.check())
@@ -122,6 +125,9 @@ export class Companion {
     screen.on('display-removed', onDisplays)
     screen.on('display-metrics-changed', onDisplays)
   }
+
+  get who(): Who { return whoIs(this.#d.prefs.get(), this.#d.cast.present()) }
+  get mood(): MoodLevel { return this.#level() }
 
   get visible(): boolean { return this.window.isVisible() }
 
@@ -167,9 +173,20 @@ export class Companion {
     })
     ipcMain.handle(CH.voice, (e, text: unknown, lang: unknown, laugh: unknown) => {
       if (e.sender !== this.window.webContents) throw new Error('Not the companion window')
-      return this.#speaker.say(z.string().max(5000).parse(text), z.enum(['ru', 'en']).parse(lang), { who: this.#who(), mood: this.#level(), laugh: z.boolean().parse(laugh) })
+      return this.#speaker.say(z.string().max(5000).parse(text), z.enum(['ru', 'en']).parse(lang), { voice: this.#d.cast.persona(this.who).voice, mood: this.#level(), laugh: z.boolean().parse(laugh) })
     })
     on(CH.menu, () => this.#d.openMenu(this.window))
+    on(CH.button, button => {
+      const { prefs, cast, openSettings } = this.#d
+      switch (z.enum(BUTTONS).parse(button)) {
+        case 'settings': return openSettings()
+        case 'quiet': return prefs.set({ quiet: !prefs.get().quiet })
+        case 'next': {
+          const all = cast.cards().map(c => c.who)
+          return prefs.set(choiceOf(all[(all.indexOf(this.who) + 1) % all.length]!))
+        }
+      }
+    })
     if (TEST_MODE) on(CH.say, text => void this.#hear(z.string().parse(text)))
   }
 
@@ -347,11 +364,9 @@ export class Companion {
 
   get #look(): Look { return this.#page === '3d' ? '3d' : '2d' }
 
-  #who(): Character | null { return whoIs(this.#d.prefs.get(), this.#d.characters) }
-
   #wantedPage(): string {
-    const who = this.#who()
-    return who ? `2d&who=${who}` : '3d'
+    const { who } = this
+    return who === '3d' ? '3d' : `2d&who=${who}&v=${this.#d.cast.version(who)}`
   }
 
   #level(): MoodLevel { return moodLevel(this.#brain.mood, Date.now()) }

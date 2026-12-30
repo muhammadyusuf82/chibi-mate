@@ -13,7 +13,7 @@ import { SettingsWindow } from './settingsWindow'
 import { createHearing, createVoiceService } from './speech/service'
 import { DEFAULT_SETTINGS, JsonStore, Preferences, settingsFileSchema } from './store'
 import { TEST_MODE } from './window'
-import { CHARACTERS } from '../shared/settings'
+import { Cast } from './cast'
 
 if (!app.isPackaged && process.env.MATE_USER_DATA) app.setPath('userData', process.env.MATE_USER_DATA)
 
@@ -27,22 +27,22 @@ else void app.whenReady().then(start)
 function start(): void {
   const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
   const dataDir = app.getPath('userData')
-  serveApp(join(__dirname, '../renderer'), resources)
+  const cast = new Cast(join(resources, 'stickers'), dataDir)
+  serveApp(join(__dirname, '../renderer'), resources, cast.dir)
 
   const settingsFile = join(dataDir, 'settings.json')
   const firstRun = !existsSync(settingsFile)
   const prefs = new Preferences(new JsonStore(settingsFile, settingsFileSchema, DEFAULT_SETTINGS))
   const vault = (p: Provider) => new KeyVault(join(dataDir, `${p}.key`), safeStorage, KEY_SHAPES[p])
   const vaults = { claude: vault('claude'), openai: vault('openai'), gemini: vault('gemini') }
-  const characters = CHARACTERS.filter(c => existsSync(join(resources, 'stickers', c)))
   const usage = new UsageMeter(new JsonStore(join(dataDir, 'usage.json'), usageSchema, { day: '', tokens: 0 }), Date.now)
   const speech = createHearing((!app.isPackaged && process.env.MATE_SPEECH_MODEL) || join(dataDir, 'speech'))
   const voice = createVoiceService((!app.isPackaged && process.env.MATE_VOICE_MODEL) || join(dataDir, 'voice'))
   const ai: AiPort = TEST_MODE ? cannedAi : new Assistant({ getKey: p => vaults[p].load(), getSettings: () => prefs.get(), usage })
 
-  const settings = new SettingsWindow({ prefs, vaults, characters, usage, speech, voice, icon: join(resources, 'tray.png') })
-  const menu: MenuDeps = { companion: () => companion, prefs, openSettings: () => settings.open(), quit: () => app.quit() }
-  const companion = new Companion({ dataDir, prefs, ai, speech, voice, hasKey: p => vaults[p].has(), characters, openMenu: win => buildMenu(menu).popup({ window: win }) })
+  const settings = new SettingsWindow({ prefs, vaults, cast, onScreen: () => ({ who: companion.who, mood: companion.mood }), usage, speech, voice, icon: join(resources, 'tray.png') })
+  const menu: MenuDeps = { companion: () => companion, cast, prefs, openSettings: () => settings.open(), quit: () => app.quit() }
+  const companion = new Companion({ dataDir, prefs, ai, speech, voice, hasKey: p => vaults[p].has(), cast, openSettings: () => settings.open(), openMenu: win => buildMenu(menu).popup({ window: win }) })
   allowOnlyMicrophone(companion)
   const tray = createTray(join(resources, 'tray.png'), menu)
 

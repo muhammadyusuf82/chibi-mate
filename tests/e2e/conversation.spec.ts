@@ -82,7 +82,7 @@ test('меню по правой кнопке', async () => {
     Menu.prototype.popup = function (this: Electron.Menu) { (globalThis as any).menu = this; (globalThis as any).shown = this.items.map(i => i.label) }
   })
   await click(app, 'right')
-  await expect.poll(() => app.evaluate(() => (globalThis as any).shown?.filter(Boolean))).toEqual(['Настройки', 'Тихий режим', 'Скрыть', 'Выход'])
+  await expect.poll(() => app.evaluate(() => (globalThis as any).shown?.filter(Boolean))).toEqual(['Персонаж', 'Настройки и характер', 'Тихий режим', 'Скрыть', 'Выход'])
 
   // hidden, it still keeps its promises: a timer brings it back
   const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())

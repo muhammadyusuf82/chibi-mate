@@ -61,3 +61,8 @@ test('отказы', () => {
   expect(refuses('grumpy', true, () => 0)).toBe(false)
   expect(refuses('offended', true, () => 0.99)).toBe(true)
 })
+test('обидчивый обижается сильнее, отходчивый слабее, а доброе слово радует одинаково', () => {
+  const after = (x: PolitenessSignal[], temper: 'calm' | 'normal' | 'touchy') => hear(at(0), new Set(x), T, temper).politeness
+  expect((['calm', 'normal', 'touchy'] as const).map(t => after(['insult', 'swear'], t))).toEqual([-10, -20, -30])
+  expect((['calm', 'normal', 'touchy'] as const).map(t => after(['thanks'], t))).toEqual([6, 6, 6])
+})

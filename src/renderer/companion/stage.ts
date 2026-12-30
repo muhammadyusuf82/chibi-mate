@@ -5,10 +5,16 @@ import { record, type Recording } from './mic'
 import type { Figure } from './figure'
 import { Talk } from './talk'
 import { Voice } from './voice'
+import type { Status } from './Hud'
 
 const TICK_MS = 33
 /** Windows usually gives the graphics back at once; after this long it will not. */
 const RECOVERY_MS = 4000
+/** Long enough to get from the character to its buttons. */
+const LINGER_MS = 700
+
+/** What is on the screen besides the figure. */
+export interface View { bubble: string | null; status: Status | null; /** the cursor is here */ near: boolean; quiet: boolean }
 
 /** Joins the figure, the voice, the mouse and the microphone, and follows what the main process says. */
 export class Stage {
@@ -31,13 +37,18 @@ export class Stage {
   #speaking = false
   #press = 0
   #recovery: number | undefined
+  #onView: (change: Partial<View>) => void
+  #status: Status | null = null
+  #near = false
+  #leftAt = -Infinity
   #timer: number
   #unsubscribe: () => void
   #events = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, scene: Figure, onBubble: (text: string | null) => void) {
+  constructor(canvas: HTMLCanvasElement, scene: Figure, onView: (change: Partial<View>) => void) {
+    this.#onView = onView
     this.#canvas = canvas
-    this.#talk = new Talk(this.#voice, this.#mixer, onBubble)
+    this.#talk = new Talk(this.#voice, this.#mixer, bubble => onView({ bubble }))
     this.#scene = scene
     if (window.mate.test) Object.assign(window, { __mateScene: this.#scene, __mateFreeze: () => clearInterval(this.#timer) })
     this.#unsubscribe = window.mate.onEvent(e => this.#onEvent(e))
@@ -59,8 +70,11 @@ export class Stage {
   #tick(): void {
     const now = performance.now()
     if (this.#pressed) this.#gesture.tick(now)
-    this.#updateHit()
-    this.#scene.setCue(this.#mixer.current(now))
+    this.#updateHit(now)
+    const cue = this.#mixer.current(now)
+    this.#scene.setCue(cue)
+    const status = cue === 'listen' || cue === 'think' ? cue : null
+    if (status !== this.#status) { this.#status = status; this.#onView({ status }) }
     this.#scene.setReply(this.#mixer.reply)
     this.#scene.setMouth(this.#speaking ? 0.45 + 0.4 * Math.sin(now / 55) * Math.sin(now / 130) : 0)
     this.#talk.tick(now)
@@ -98,8 +112,12 @@ export class Stage {
   }
 
   /** Lets clicks through wherever nothing is drawn. */
-  #updateHit(): void {
-    const over = this.#pressed || (this.#pointer !== null && this.#scene.hit(this.#pointer.x, this.#pointer.y) !== null)
+  #updateHit(now: number): void {
+    const p = this.#pointer
+    const over = this.#pressed || (p !== null && (this.#scene.hit(p.x, p.y) !== null || (this.#near && !!document.elementFromPoint(p.x, p.y)?.closest('.hud button'))))
+    if (over) this.#leftAt = now
+    const near = !this.#pressed && now - this.#leftAt < LINGER_MS
+    if (near !== this.#near) { this.#near = near; this.#onView({ near }) }
     if (over === this.#over) return
     this.#over = over
     this.#canvas.dataset.over = String(over)
@@ -151,6 +169,7 @@ export class Stage {
         return this.#scene.setMood(e.level)
       case 'prefs':
         this.#micDeviceId = e.micDeviceId
+        this.#onView({ quiet: e.quiet })
     }
     this.#talk.handle(e, performance.now())
   }

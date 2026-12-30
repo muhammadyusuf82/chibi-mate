@@ -1,4 +1,5 @@
 import type { MoodLevel } from '../shared/types'
+import type { Temper } from '../shared/characters'
 import type { PolitenessSignal } from './politeness'
 
 export interface MoodState {
@@ -17,6 +18,8 @@ const REPEAT_WINDOW = MINUTE
 const PET_WINDOW = 10 * MINUTE
 const MAX_LOSS = 20
 const MAX_FATIGUE = 10
+/** Rudeness counts more for a touchy character and less for a calm one. */
+const SENSITIVITY: Record<Temper, number> = { calm: 0.5, normal: 1, touchy: 1.5 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
@@ -37,7 +40,7 @@ function settle(s: MoodState, now: number): MoodState {
 
 const isRepeat = (last: number | null, now: number) => last !== null && Math.abs(now - last) < REPEAT_WINDOW
 
-export function hear(prev: MoodState, signals: Set<PolitenessSignal>, now: number): MoodState {
+export function hear(prev: MoodState, signals: Set<PolitenessSignal>, now: number, temper: Temper = 'normal'): MoodState {
   const s = settle(prev, now)
   if (signals.size === 0) return { ...s, politeness: s.politeness > 0 ? Math.max(0, s.politeness - 1) : s.politeness }
 
@@ -48,7 +51,7 @@ export function hear(prev: MoodState, signals: Set<PolitenessSignal>, now: numbe
   if (signals.has('apology')) gain += s.politeness < 0 ? 10 : 2
   if (signals.has('swear')) gain -= 8
   if (signals.has('insult')) gain -= 20
-  return { ...s, politeness: clamp(s.politeness + Math.max(-MAX_LOSS, gain), -100, 100) }
+  return { ...s, politeness: clamp(s.politeness + (gain < 0 ? Math.max(-MAX_LOSS, gain) * SENSITIVITY[temper] : gain), -100, 100) }
 }
 
 export const pet = (s: MoodState, now: number): MoodState => ({ ...settle(s, now), lastPetAt: now })

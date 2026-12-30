@@ -7,6 +7,7 @@ export const CH = {
   speech: 'companion:speech',
   voice: 'companion:voice',
   menu: 'companion:menu',
+  button: 'companion:button',
   reload: 'companion:reload',
   say: 'companion:say' // handled in test mode only
 } as const
@@ -18,5 +19,9 @@ export const SETTINGS_CH = {
   clearKey: 'settings:clear-key',
   retrySpeech: 'settings:retry-speech',
   openConsole: 'settings:open-console',
+  setProfile: 'settings:set-profile',
+  saveCharacter: 'settings:save-character',
+  removeCharacter: 'settings:remove-character',
+  tryVoice: 'settings:try-voice',
   changed: 'settings:changed'
 } as const

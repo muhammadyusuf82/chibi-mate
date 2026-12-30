@@ -18,6 +18,9 @@ export type GestureEvent = (typeof GESTURES)[number]
 export const ZONES = ['head', 'body'] as const
 export type Zone = (typeof ZONES)[number]
 
+export const BUTTONS = ['settings', 'next', 'quiet'] as const
+export type Button = (typeof BUTTONS)[number]
+
 /** A piece of sound; played at `rate`, it is as high and fast as the mood wants. */
 export interface Clip { pcm: Float32Array; rate: number }
 
@@ -34,6 +37,8 @@ export interface MateBridge {
   /** The text in the character's own voice; null when that voice is not there and Windows has to speak. */
   voice(text: string, lang: Lang, laugh: boolean): Promise<Clip | null>
   openMenu(): void
+  /** The little buttons beside the character. */
+  press(button: Button): void
   /** The graphics are lost for good: start the page anew. */
   reload(): void
   /** Test mode only: text instead of speech. */

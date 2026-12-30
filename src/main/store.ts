@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
+import { OWN_ID, type CharacterId } from '../shared/characters'
 import { CHARACTERS, LOOKS, type Settings } from '../shared/settings'
 import { MODEL_IDS } from '../shared/models'
 
@@ -12,7 +13,7 @@ export const settingsSchema: z.ZodType<Settings> & z.ZodObject = z.object({
   dailyTokenLimit: z.number().int().min(0).max(100_000_000),
   micDeviceId: z.string().max(500).nullable(),
   look: z.enum(LOOKS),
-  character: z.enum(CHARACTERS)
+  character: z.union([z.enum(CHARACTERS), z.string().regex(OWN_ID)]) as unknown as z.ZodType<CharacterId>
 })
 
 export const DEFAULT_SETTINGS: Settings = { model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d', character: 'hat' }
