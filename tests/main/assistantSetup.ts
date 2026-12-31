@@ -28,7 +28,7 @@ export function assistant(respond: Respond, o: { key: string | null; model: Mode
   const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => respond())
   const usage = new UsageMeter(new JsonStore(join(mkdtempSync(join(tmpdir(), 'mate-ai-')), 'u.json'), usageSchema, { day: '', tokens: 0 }), () => now)
   const ai = new Assistant({
-    getKey: p => (p === providerOf(o.model) ? o.key : null), usage, fetch: fetch as typeof globalThis.fetch, retryDelay: 1,
+    getKey: p => (p === providerOf(o.model) ? o.key : null), usage, fetch: fetch as typeof globalThis.fetch, retryDelay: 1, now: () => now,
     getSettings: () => ({ ...DEFAULT_SETTINGS, model: o.model, dailyTokenLimit: o.limit ?? 200_000 })
   })
   const seen: string[] = []

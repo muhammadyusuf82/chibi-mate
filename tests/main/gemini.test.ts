@@ -87,4 +87,30 @@ describe('инструменты', () => {
     const s = setup(inTurn(failure(429, { error: { code: 'quota_exceeded' } }), stream([part(1, { type: 'text', text: 'Да.' }), completed])))
     expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'Да.' })
   })
+  // a free key has no search at all, and Google says so with the same code as "too many questions"
+  const busy = () => failure(429, { error: { code: 'too_many_requests', message: 'Resource has been exhausted' } })
+  const yes = () => stream([part(1, { type: 'text', text: 'Да.' }), completed])
+  const searches = (s: { sent(n: number): any }, n: number) => JSON.stringify(s.sent(n).tools).includes('google_search')
+  test('у бесплатного ключа нет поиска: отвечает без него и больше его не просит', async () => {
+    const s = setup(inTurn(busy(), yes(), yes()))
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'Да.' })
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: true, text: 'Да.' })
+    expect(s.fetch).toHaveBeenCalledTimes(3)
+    expect([0, 1, 2].map(n => searches(s, n))).toEqual([true, false, false])
+    expect(s.sent(1).tools.length).toBeGreaterThan(3) // the hands stay
+  })
+  test('на другой день поиск пробуется снова: ключ мог стать платным', async () => {
+    const s = setup(inTurn(busy(), yes(), yes()))
+    await s.ask({ tools: tools().box })
+    s.nextDay()
+    await s.ask({ tools: tools().box })
+    expect(searches(s, 2)).toBe(true)
+  })
+  test('вопросов и правда слишком много: говорит об этом после одной лишней попытки', async () => {
+    const s = setup(busy)
+    expect(await s.ask({ tools: tools().box })).toEqual({ ok: false, reason: 'rate-limit' })
+    expect(s.fetch).toHaveBeenCalledTimes(2)
+    await s.ask({ tools: tools().box })
+    expect(searches(s, 2), 'поиск тут ни при чём, его не забываем').toBe(true)
+  })
 })

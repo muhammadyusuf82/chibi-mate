@@ -38,6 +38,10 @@ const SERVICES: Record<Provider, OpenDialogue> = { claude, openai: openAi, gemin
 const MAX_ROUNDS = 5
 /** Reasons that may lie in the tools: not switched on for this account, free searches used up, not for this model. */
 const MAY_BE_TOOLS: readonly AiFailure[] = ['failed', 'quota', 'no-model']
+/** Google refuses the search to a free key with the same code as too many questions. */
+const MAY_BE_WEB: readonly AiFailure[] = [...MAY_BE_TOOLS, 'rate-limit']
+/** How long a refused search is not asked for again: every try costs one of the few free requests. */
+const WEB_REST = 6 * 3_600_000
 
 export interface AssistantDeps {
   getKey: (p: Provider) => string | null
@@ -45,24 +49,29 @@ export interface AssistantDeps {
   usage: UsageMeter
   fetch?: typeof fetch
   retryDelay?: number
+  now?: () => number
 }
 
 /** Asks whichever AI the user has chosen, with the user's own key and within the daily limit. */
 export class Assistant implements AiPort {
   #d: AssistantDeps
+  /** Model and key that were refused the search, and when. */
+  #noWeb = new Map<string, number>()
 
   constructor(d: AssistantDeps) {
     this.#d = d
   }
 
   async ask(r: Ask, onText: (delta: string) => void, signal: AbortSignal): Promise<AiResult> {
-    const { getKey, getSettings, usage } = this.#d
+    const { getKey, getSettings, usage, now = Date.now } = this.#d
     const { model, dailyTokenLimit } = getSettings()
     const apiKey = getKey(providerOf(model))
     if (!apiKey) return { ok: false, reason: 'no-key' }
     if (usage.today() >= dailyTokenLimit) return { ok: false, reason: 'daily-limit' }
 
-    const { specs, web } = r.tools
+    const { specs } = r.tools
+    const who = `${model} ${apiKey}`
+    const web = r.tools.web && now() - (this.#noWeb.get(who) ?? -Infinity) >= WEB_REST
     const offers: Offer[] = [{ specs, web }]
     if (web) offers.push({ specs, web: false })
     if (specs.length) offers.push({ specs: [], web: false })
@@ -70,7 +79,9 @@ export class Assistant implements AiPort {
     for (const offer of offers) {
       const { began, ...rest } = await this.#converse(r, offer, { model, apiKey, signal }, onText)
       result = rest.result
-      if (result.ok || began || signal.aborted || !MAY_BE_TOOLS.includes(result.reason)) break
+      // it works as soon as the search is left out
+      if (result.ok && web && !offer.web && offer.specs === specs) this.#noWeb.set(who, now())
+      if (result.ok || began || signal.aborted || !(offer.web ? MAY_BE_WEB : MAY_BE_TOOLS).includes(result.reason)) break
     }
     return result
   }
