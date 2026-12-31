@@ -16,7 +16,6 @@ export async function loadVrm(figure: VrmFigure): Promise<Puppet> {
   const vrm = (await loader.loadAsync(`/character/${figure}.vrm`)).userData.vrm as VRM
   VRMUtils.removeUnnecessaryVertices(vrm.scene)
   VRMUtils.combineSkeletons(vrm.scene)
-  vrm.scene.traverse(o => { o.frustumCulled = false })
   const old = vrm.meta.metaVersion === '0'
   if (old) VRMUtils.rotateVRM0(vrm)
   if (figure === 'boy') putOnCap(vrm)

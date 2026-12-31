@@ -24,11 +24,14 @@ const place = (app: ElectronApplication) => app.evaluate(({ BrowserWindow, scree
 test('стикер виден, фон прозрачный, меняется по разговору', async () => {
   const { app, companion } = await flat()
   await shows(companion, 'calm')
-  const { width, height, data } = await snapshot(app)
-  let solid = 0
-  for (let i = 3; i < data.length; i += 4) if (data[i]! > 128) solid++
-  expect(data[3]).toBe(0)
-  expect(solid / (width * height)).toBeGreaterThan(0.08)
+  // the first snapshot may be taken before the compositor has the picture
+  await expect.poll(async () => {
+    const { width, height, data } = await snapshot(app)
+    expect(data[3]).toBe(0)
+    let solid = 0
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > 128) solid++
+    return solid / (width * height)
+  }).toBeGreaterThan(0.08)
   for (const [text, sticker] of [
     ['привет', 'wave'], ['таймер на 5 минут', 'done'], ['спасибо', 'love'], ['станцуй', 'sing'], ['почему небо голубое', 'teach'], ['ты дурак', 'cry'], ['спи', 'sleep']
   ] as const) {

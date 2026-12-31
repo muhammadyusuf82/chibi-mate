@@ -67,6 +67,8 @@ export class CharacterScene implements Figure {
     const puppet = this.#figure === 'robot' ? new (await import('./robotPuppet')).RobotPuppet() : await (await import('./vrmPuppet')).loadVrm(this.#figure)
     if (this.#gone) return puppet.dispose()
     this.#puppet = puppet
+    // drawn even outside the view: the warm-up below looks at an empty corner and must still prepare every part
+    puppet.root.traverse(o => { o.frustumCulled = false })
     puppet.light(this.#scene, this.#renderer)
     this.#root.rotation.y = puppet.rest
 
