@@ -16,19 +16,23 @@ export const settingsSchema: z.ZodType<Settings> & z.ZodObject = z.object({
   look: z.enum(LOOKS),
   character: z.union([z.enum(CHARACTERS), z.string().regex(OWN_ID)]) as unknown as z.ZodType<CharacterId>,
   figure: z.enum(FIGURES),
-  allow: allowSchema
+  allow: allowSchema,
+  metRobot: z.boolean()
 })
 
 export const DEFAULT_SETTINGS: Settings = {
-  model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d', character: 'hat', figure: 'boy',
+  model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '3d', character: 'hat', figure: 'robot', metRobot: true,
   // looking into the windows and locking the computer are for the user to switch on
   allow: { programs: true, sites: true, media: true, system: false, internet: true }
 }
 
+/** The new main character shows itself once to those who already had another one. */
+const NEW_FACE: Partial<Settings> = { look: '3d', figure: 'robot' }
+
 /** A file written by an older version lacks the newer settings; that is no reason to lose the rest. */
 export const settingsFileSchema: z.ZodType<Settings> = z.preprocess(
   v => (v && typeof v === 'object'
-    ? { ...DEFAULT_SETTINGS, ...v, allow: { ...DEFAULT_SETTINGS.allow, ...(v as Partial<Settings>).allow } } : v), settingsSchema)
+    ? { ...DEFAULT_SETTINGS, ...v, ...(!('metRobot' in v) && NEW_FACE), allow: { ...DEFAULT_SETTINGS.allow, ...(v as Partial<Settings>).allow } } : v), settingsSchema)
 
 /** A small JSON file. A damaged one is set aside as *.broken and replaced by the fallback. */
 export class JsonStore<T> {

@@ -17,7 +17,7 @@ import { Speaker } from './speech/speaker'
 import { JsonStore, type Preferences } from './store'
 import { Timers } from './timers'
 import type { Provider } from '../shared/models'
-import { choiceOf, is3d, whoIs, type Who } from '../shared/characters'
+import { choiceOf, figureOf, is3d, whoIs, type Who } from '../shared/characters'
 import type { Look } from '../shared/settings'
 import type { Cast } from './cast'
 import { COMPANION_SIZE, createCompanionWindow, setClickThrough, TEST_MODE, showLook } from './window'
@@ -364,7 +364,7 @@ export class Companion {
 
   #wantedPage(): string {
     const { who } = this
-    return is3d(who) ? `3d&who=${who === '3d' ? 'girl' : 'boy'}` : `2d&who=${who}&v=${this.#d.cast.version(who)}`
+    return is3d(who) ? `3d&who=${figureOf(who)}` : `2d&who=${who}&v=${this.#d.cast.version(who)}`
   }
 
   #level(): MoodLevel { return moodLevel(this.#brain.mood, Date.now()) }

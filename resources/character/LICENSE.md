@@ -20,4 +20,6 @@ Changed for Mate: smaller textures, hair joined into one mesh, a friendlier neut
 one expression renamed. The proportions change while running.
 The cap is drawn by Mate itself (src/renderer/companion/cap.ts).
 
+robot.webp is a picture of the robot, which has no file: Mate draws it itself (src/renderer/companion/robot.ts).
+
 boy.webp, girl.webp and the icon of the program are pictures of these two.

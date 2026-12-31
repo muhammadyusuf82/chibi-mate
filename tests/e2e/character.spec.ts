@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from '../../src/main/store'
 import { CUES } from '../../src/shared/types'
 import { launch, newProfile, snapshot } from './launch'
 
-for (const figure of ['boy', 'girl'] as const) test(`чиби виден целиком, фон прозрачный, пропорции чиби: ${figure}`, async () => {
+for (const figure of ['robot', 'boy', 'girl'] as const) test(`чиби виден целиком, фон прозрачный, пропорции чиби: ${figure}`, async () => {
   const profile = newProfile()
   writeFileSync(join(profile, 'settings.json'), JSON.stringify({ ...DEFAULT_SETTINGS, quiet: true, look: '3d', figure }))
   const { app, companion } = await launch(profile)
@@ -29,7 +29,7 @@ for (const figure of ['boy', 'girl'] as const) test(`чиби виден цел�
   expect(height - bottom, 'стоит на нижнем краю').toBeLessThan(12 * scale)
   expect(left).toBeGreaterThan(0)
   expect(right).toBeLessThan(width - 1)
-  expect(headRatio).toBeGreaterThan(2.3)
+  expect(headRatio).toBeGreaterThan(figure === 'robot' ? 1.9 : 2.3)
   expect(headRatio).toBeLessThan(3.2)
 })
 

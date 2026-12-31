@@ -19,7 +19,7 @@ async function choose(): Promise<(canvas: HTMLCanvasElement) => Figure> {
     return canvas => new StickerScene(canvas, `/stickers/${who}`, SHEETS[who])
   }
   const { CharacterScene } = await import('./scene')
-  const figure = FIGURES.find(f => f === query.get('who')) ?? 'boy'
+  const figure = FIGURES.find(f => f === query.get('who')) ?? 'robot'
   return canvas => new CharacterScene(canvas, figure)
 }
 void choose().then(draw => createRoot(document.getElementById('root')!).render(<App draw={draw} />))

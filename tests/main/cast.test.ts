@@ -21,7 +21,7 @@ test('новый персонаж остаётся после перезапус
   const again = open()
   expect(again.present()).toEqual(['horns', id])
   expect(again.persona(id)).toEqual({ name: { ru: 'Барон', en: 'Барон' }, about: 'Любит чай', voice: 6, temper: 'normal' })
-  expect(again.cards().map(c => [c.name, c.own])).toEqual([['Дань Хэн', false], ['Барон', true], ['Мейт', false], ['Мия', false]])
+  expect(again.cards().map(c => [c.name, c.own])).toEqual([['Мейт', false], ['Дань Хэн', false], ['Барон', true], ['Макс', false], ['Мия', false]])
 })
 test('правка заменяет картинки, но не характер', () => {
   const { cast, root } = setup()

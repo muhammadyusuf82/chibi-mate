@@ -6,8 +6,8 @@ import type { MoodLevel } from './types'
 export const LOOKS = ['2d', '3d'] as const
 export type Look = (typeof LOOKS)[number]
 
-/** The 3D figures; each is a file in resources/character. */
-export const FIGURES = ['boy', 'girl'] as const
+/** The 3D figures: the robot is drawn by the program, the others are files in resources/character. */
+export const FIGURES = ['robot', 'boy', 'girl'] as const
 export type FigureId = (typeof FIGURES)[number]
 
 /** What the character may do with the computer. The user decides; nothing outside this list exists. */
@@ -31,6 +31,8 @@ export interface Settings {
   /** Whom the 3D look shows. */
   figure: FigureId
   allow: Allow
+  /** The robot has been put on the screen once after the update; from then on the user's choice stands. */
+  metRobot: boolean
 }
 
 export type SpeechState =

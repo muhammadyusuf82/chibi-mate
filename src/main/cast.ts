@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
-  BUILT_IN, MAX_ABOUT, MAX_NAME, MAX_PICTURES, OWN_ID, SLOTS, TEMPERS, VOICES,
-  is3d, type Card, type CharacterId, type Draft, type OwnId, type OwnSheet, type Persona, type Profile, type Who
+  BUILT_IN, FIGURE_WHO, MAX_ABOUT, MAX_NAME, MAX_PICTURES, OWN_ID, SLOTS, TEMPERS, VOICES,
+  figureOf, is3d, type Card, type CharacterId, type Draft, type OwnId, type OwnSheet, type Persona, type Profile, type Who
 } from '../shared/characters'
 import { CHARACTERS } from '../shared/settings'
 import { JsonStore } from './store'
@@ -25,7 +25,7 @@ const draftSchema: z.ZodType<Draft> = z.object({
   slots
 }).refine(d => Object.values(d.slots).flat().every(i => i < d.pictures.length), 'a picture that is not there')
 
-export const whoSchema = z.union([z.enum(['3d', '3d-boy']), z.enum(CHARACTERS), z.string().regex(OWN_ID) as unknown as z.ZodType<OwnId>])
+export const whoSchema = z.union([z.enum(Object.values(FIGURE_WHO)), z.enum(CHARACTERS), z.string().regex(OWN_ID) as unknown as z.ZodType<OwnId>])
 export const ownIdSchema = z.string().regex(OWN_ID) as unknown as z.ZodType<OwnId>
 
 /** Everybody who can live on the desktop: those who came with the program and those the user has made. */
@@ -63,11 +63,11 @@ export class Cast {
   version(who: Who): number { return this.#own.get(who as OwnId)?.version ?? 0 }
 
   cards(): Card[] {
-    return ([...this.present(), '3d-boy', '3d'] as Who[]).map(who => {
+    return (['3d-robot', ...this.present(), '3d-boy', '3d'] as Who[]).map(who => {
       const { name, ...profile } = this.persona(who)
       const own = this.#own.get(who as OwnId)
       const first = own && (own.slots.calm[0] ?? 0)
-      const picture = own ? `/own/${who}/${first}.webp?v=${own.version}` : is3d(who) ? `/character/${who === '3d' ? 'girl' : 'boy'}.webp` : `/stickers/${who}/${who === 'hat' ? 'calm' : 'guard'}.webp`
+      const picture = own ? `/own/${who}/${first}.webp?v=${own.version}` : is3d(who) ? `/character/${figureOf(who)}.webp` : `/stickers/${who}/${who === 'hat' ? 'calm' : 'guard'}.webp`
       return { who, name: name.ru, picture, own: !!own, ...profile }
     })
   }

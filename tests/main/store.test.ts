@@ -8,11 +8,19 @@ const dir = () => mkdtempSync(join(tmpdir(), 'mate-store-'))
 const open = (path: string) => new JsonStore(path, settingsFileSchema, DEFAULT_SETTINGS)
 
 test('значения по умолчанию', () =>
-  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '2d', character: 'hat', figure: 'boy', allow: ALLOW }))
+  expect(open(join(dir(), 's.json')).read()).toEqual({ model: 'claude-haiku-5-5', quiet: false, dailyTokenLimit: 200_000, micDeviceId: null, look: '3d', character: 'hat', figure: 'robot', metRobot: true, allow: ALLOW }))
 test('настройки прошлой версии сохраняются, новое поле получает значение по умолчанию', () => {
   const path = join(dir(), 's.json')
   writeFileSync(path, JSON.stringify({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x' }))
-  expect(open(path).read()).toEqual({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x', look: '2d', character: 'hat', figure: 'boy', allow: ALLOW })
+  expect(open(path).read()).toEqual({ model: 'gpt-6-luna', quiet: true, dailyTokenLimit: 5, micDeviceId: 'x', look: '3d', character: 'hat', figure: 'robot', metRobot: true, allow: ALLOW })
+})
+test('новый главный персонаж показывается один раз, потом решает пользователь', () => {
+  const path = join(dir(), 's.json')
+  const { metRobot: _, ...old } = { ...DEFAULT_SETTINGS, look: '2d' as const, character: 'green' as const, figure: 'girl' as const }
+  writeFileSync(path, JSON.stringify(old))
+  expect(open(path).read()).toMatchObject({ look: '3d', figure: 'robot', character: 'green' })
+  open(path).write({ ...open(path).read(), look: '2d' })
+  expect(open(path).read()).toMatchObject({ look: '2d', character: 'green' })
 })
 test('появилось новое разрешение: остальные остаются, как решил пользователь', () => {
   const path = join(dir(), 's.json')

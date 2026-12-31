@@ -1,20 +1,15 @@
-import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMHumanBoneName } from '@pixiv/three-vrm'
+import type { VRMHumanBoneName } from '@pixiv/three-vrm'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { FigureId } from '../../shared/settings'
 import type { CharacterCue, MoodLevel } from '../../shared/types'
-import { putOnCap } from './cap'
-import { applyChibi } from './chibi'
 import type { Figure } from './figure'
-import { poseAt } from './poses'
+import type { Pose } from './poses'
+import { FEELINGS, type Look, type Puppet } from './puppet'
 
 const HEIGHT_PX = 200
 const FLOOR_PX = 6
 const FOV = 18
-/** Under a visor a bowed head has no face, so the boy bows less. */
-const VISOR_NOD = 0.25
-const EXPRESSIONS = ['happy', 'angry', 'sad', 'relaxed', 'surprised'] as const
-type Face = Partial<Record<(typeof EXPRESSIONS)[number], number>>
+type Face = Partial<Record<(typeof FEELINGS)[number], number>>
 
 const MOOD_FACE: Record<MoodLevel, Face> = {
   joyful: { happy: 0.7 }, friendly: { relaxed: 0.35 }, neutral: {}, grumpy: { angry: 0.5 }, offended: { angry: 0.9 }
@@ -31,9 +26,8 @@ export class CharacterScene implements Figure {
   #camera: THREE.PerspectiveCamera
   #root = new THREE.Group()
   #figure: FigureId
-  #vrm: VRM | null = null
-  /** Files of the older format look the other way, so sideways and forward swap signs in them. */
-  #flip = 1
+  #puppet: Puppet | null = null
+  #look: Look = { happy: 0, angry: 0, sad: 0, relaxed: 0, surprised: 0, blink: 0, mouth: 0 }
   #hips = new THREE.Vector3()
   #leg = 1
   #cue: CharacterCue = 'idle'
@@ -44,6 +38,7 @@ export class CharacterScene implements Figure {
   #time = 0
   #last = 0
   #frame = 0
+  #gone = false
   #nextBlink = 2
   #pixel = new THREE.WebGLRenderTarget(1, 1)
   #alpha = new Uint8Array(4)
@@ -61,44 +56,35 @@ export class CharacterScene implements Figure {
     const viewHeight = h / HEIGHT_PX
     this.#camera = new THREE.PerspectiveCamera(FOV, w / h, 0.1, 50)
     this.#camera.position.set(0, viewHeight / 2 - FLOOR_PX / HEIGHT_PX, viewHeight / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2)))
-    const sun = new THREE.DirectionalLight(0xffffff, 2.6)
-    sun.position.set(0.6, 1.4, 2)
-    this.#scene.add(this.#root, sun, new THREE.AmbientLight(0xffffff, 0.7))
+    this.#scene.add(this.#root)
   }
 
   /** The face and the pose already say it. */
   setReply(): void {}
 
   async load(): Promise<void> {
-    const loader = new GLTFLoader()
-    loader.register(parser => new VRMLoaderPlugin(parser))
-    const vrm = (await loader.loadAsync(`/character/${this.#figure}.vrm`)).userData.vrm as VRM
-    VRMUtils.removeUnnecessaryVertices(vrm.scene)
-    VRMUtils.combineSkeletons(vrm.scene)
-    vrm.scene.traverse(o => { o.frustumCulled = false })
-    if (vrm.meta.metaVersion === '0') {
-      VRMUtils.rotateVRM0(vrm)
-      this.#flip = -1
-    }
-    if (this.#figure === 'boy') putOnCap(vrm)
-    applyChibi(vrm, this.#figure)
+    // the robot is drawn by the program itself and needs neither files nor the code that reads them
+    const puppet = this.#figure === 'robot' ? new (await import('./robotPuppet')).RobotPuppet() : await (await import('./vrmPuppet')).loadVrm(this.#figure)
+    if (this.#gone) return puppet.dispose()
+    this.#puppet = puppet
+    puppet.light(this.#scene, this.#renderer)
+    this.#root.rotation.y = puppet.rest
 
     // Measure the standing figure, then fit it: feet on zero, one unit tall.
-    this.#vrm = vrm
-    this.#hips.copy(vrm.humanoid.getNormalizedBoneNode('hips')!.position)
-    this.#pose(poseAt('idle', 0), 1)
-    vrm.update(0)
-    vrm.scene.updateMatrixWorld(true)
-    const box = measure(vrm.scene)
-    const y = (b: VRMHumanBoneName) => vrm.humanoid.getRawBoneNode(b)!.getWorldPosition(new THREE.Vector3()).y
+    this.#hips.copy(puppet.bone('hips')!.position)
+    this.#pose(puppet.pose('idle', 0), 1)
+    puppet.update(0)
+    puppet.root.updateMatrixWorld(true)
+    const box = measure(puppet.root)
+    const y = (b: VRMHumanBoneName) => puppet.joint(b).getWorldPosition(new THREE.Vector3()).y
     const tall = box.max.y - box.min.y
     this.#leg = y('hips') - box.min.y
     this.#canvas.dataset.headRatio = String(tall / (box.max.y - y('head')))
-    vrm.scene.position.y = -box.min.y
+    puppet.root.position.y = -box.min.y
     this.#root.scale.setScalar(1 / tall)
-    this.#root.add(vrm.scene)
+    this.#root.add(puppet.root)
     this.#scene.updateMatrixWorld(true)
-    vrm.springBoneManager?.reset()
+    puppet.settle()
 
     // The first frame compiles the shaders and takes long; "ready" means it is on screen.
     this.#renderer.render(this.#scene, this.#camera)
@@ -121,10 +107,11 @@ export class CharacterScene implements Figure {
 
   /** What is drawn at this point of the canvas. */
   hit(x: number, y: number): 'head' | 'body' | null {
-    if (!this.#vrm) return null
+    if (!this.#puppet) return null
     const { clientWidth: w, clientHeight: h } = this.#canvas
     if (x < 0 || y < 0 || x >= w || y >= h) return null
     // draw just that one pixel and look at its alpha
+    this.#renderer.shadowMap.autoUpdate = false // a pixel's shadow does not matter
     this.#camera.setViewOffset(w, h, x, y, 1, 1)
     this.#renderer.setRenderTarget(this.#pixel)
     this.#renderer.clear()
@@ -132,14 +119,16 @@ export class CharacterScene implements Figure {
     this.#renderer.readRenderTargetPixels(this.#pixel, 0, 0, 1, 1, this.#alpha)
     this.#renderer.setRenderTarget(null)
     this.#camera.clearViewOffset()
+    this.#renderer.shadowMap.autoUpdate = true
     if (this.#alpha[3]! < 40) return null
-    const neck = this.#vrm.humanoid.getRawBoneNode('head')!.getWorldPosition(new THREE.Vector3()).project(this.#camera)
+    const neck = this.#puppet.joint('head').getWorldPosition(new THREE.Vector3()).project(this.#camera)
     return y < ((1 - neck.y) / 2) * h ? 'head' : 'body'
   }
 
   dispose(): void {
+    this.#gone = true
     cancelAnimationFrame(this.#frame)
-    if (this.#vrm) VRMUtils.deepDispose(this.#vrm.scene)
+    this.#puppet?.dispose()
     this.#pixel.dispose()
     this.#renderer.dispose()
   }
@@ -158,22 +147,21 @@ export class CharacterScene implements Figure {
   }
 
   #animate(dt: number): void {
-    const vrm = this.#vrm!
-    this.#pose(poseAt(this.#cue, this.#time - this.#cueAt), 1 - Math.exp(-dt / 0.08))
+    const puppet = this.#puppet!
+    this.#pose(puppet.pose(this.#cue, this.#time - this.#cueAt), 1 - Math.exp(-dt / 0.08))
 
     const seated = this.#cue === 'sit' || this.#cue === 'sleep'
     const turnedAway = this.#mood === 'offended' && (this.#cue === 'idle' || this.#cue === 'sit')
-    const yaw = this.#cue === 'walk' ? this.#heading * 1.2 : turnedAway ? (140 / 180) * Math.PI : seated ? 0.45 : 0
+    const yaw = this.#cue === 'walk' ? this.#heading * 1.2 : turnedAway ? (140 / 180) * Math.PI : seated ? 0.45 : puppet.rest
     this.#root.rotation.y = THREE.MathUtils.damp(this.#root.rotation.y, yaw, 7, dt)
 
     const face: Face = CUE_FACE[this.#cue] ?? MOOD_FACE[this.#mood]
-    const faces = vrm.expressionManager
-    for (const e of EXPRESSIONS) faces?.setValue(e, THREE.MathUtils.damp(faces.getValue(e) ?? 0, face[e] ?? 0, 10, dt))
-    // the boy's own resting face looks stern, so his file has a kinder one; it gives way to the others
-    faces?.setValue('neutral', Math.max(0, 1 - EXPRESSIONS.reduce((sum, e) => sum + (faces.getValue(e) ?? 0), 0)))
-    faces?.setValue('blink', this.#blink((face.happy ?? 0) > 0.6))
-    faces?.setValue('aa', THREE.MathUtils.damp(faces.getValue('aa') ?? 0, this.#mouth, 25, dt))
-    vrm.update(dt)
+    const look = this.#look
+    for (const f of FEELINGS) look[f] = THREE.MathUtils.damp(look[f], face[f] ?? 0, 10, dt)
+    look.blink = this.#blink((face.happy ?? 0) > 0.6)
+    look.mouth = THREE.MathUtils.damp(look.mouth, this.#mouth, 25, dt)
+    puppet.look(look)
+    puppet.update(dt)
   }
 
   #blink(smilingEyes: boolean): number {
@@ -189,17 +177,16 @@ export class CharacterScene implements Figure {
   #euler = new THREE.Euler()
 
   /** Moves every bone the given share of the way to its place, so cues melt into each other. */
-  #pose({ bones, offset }: ReturnType<typeof poseAt>, share: number): void {
-    const { humanoid } = this.#vrm!
+  #pose({ bones, offset }: Pose, share: number): void {
+    const puppet = this.#puppet!, { flip } = puppet
     for (const name of Object.keys(bones) as VRMHumanBoneName[]) this.#touched.add(name)
     for (const name of this.#touched) {
-      let [x, y, z] = bones[name] ?? [0, 0, 0]
-      if (this.#figure === 'boy' && x > 0 && (name === 'head' || name === 'neck')) x *= VISOR_NOD
-      humanoid.getNormalizedBoneNode(name)?.quaternion.slerp(this.#target.setFromEuler(this.#euler.set(x * this.#flip, y, z * this.#flip)), share)
+      const [x, y, z] = bones[name] ?? [0, 0, 0]
+      puppet.bone(name)?.quaternion.slerp(this.#target.setFromEuler(this.#euler.set(x * flip, y, z * flip)), share)
     }
-    const hips = humanoid.getNormalizedBoneNode('hips')!.position
+    const hips = puppet.bone('hips')!.position
     const [x, y, z] = offset
-    hips.lerp(new THREE.Vector3(x * this.#flip, y, z * this.#flip).multiplyScalar(this.#leg).add(this.#hips), share)
+    hips.lerp(new THREE.Vector3(x * flip, y, z * flip).multiplyScalar(this.#leg).add(this.#hips), share)
   }
 }
 

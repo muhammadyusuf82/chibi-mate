@@ -4,11 +4,13 @@ import { CHARACTERS, type Character, type FigureId, type Settings } from './sett
 export const OWN_ID = /^u-[0-9a-f]{8}$/
 export type OwnId = `u-${string}`
 export type CharacterId = Character | OwnId
-export const FIGURE_WHO = { boy: '3d-boy', girl: '3d' } as const satisfies Record<FigureId, string>
+export const FIGURE_WHO = { robot: '3d-robot', boy: '3d-boy', girl: '3d' } as const satisfies Record<FigureId, string>
 export type Who3d = (typeof FIGURE_WHO)[FigureId]
 /** Who can be on the screen. */
 export type Who = CharacterId | Who3d
-export const is3d = (who: Who): who is Who3d => who === '3d' || who === '3d-boy'
+const FIGURE_OF = Object.fromEntries(Object.entries(FIGURE_WHO).map(([figure, who]) => [who, figure])) as Record<Who3d, FigureId>
+export const is3d = (who: Who): who is Who3d => who in FIGURE_OF
+export const figureOf = (who: Who3d): FigureId => FIGURE_OF[who]
 
 export const TEMPERS = ['calm', 'normal', 'touchy'] as const
 /** How hard rudeness hits. */
@@ -34,7 +36,8 @@ export const BUILT_IN: Record<Character | Who3d, Persona> = {
   hat: { ...plain, name: { ru: 'Пом-Пом', en: 'Pom-Pom' }, voice: 1 },
   horns: { ...plain, name: { ru: 'Дань Хэн', en: 'Dan Heng' }, voice: 8 },
   green: { ...plain, name: { ru: 'Анакса', en: 'Anaxa' }, voice: 9 },
-  '3d-boy': { ...plain, name: { ru: 'Мейт', en: 'Mate' }, voice: 6 },
+  '3d-robot': { ...plain, name: { ru: 'Мейт', en: 'Mate' }, voice: 7 },
+  '3d-boy': { ...plain, name: { ru: 'Макс', en: 'Max' }, voice: 6 },
   '3d': { ...plain, name: { ru: 'Мия', en: 'Mia' }, voice: 0 }
 }
 
@@ -58,4 +61,4 @@ export function whoIs({ look, character, figure }: Pick<Settings, 'look' | 'char
   if (look !== '2d') return solid
   return present.includes(character) ? character : present[0] ?? solid
 }
-export const choiceOf = (who: Who): Partial<Settings> => (is3d(who) ? { look: '3d', figure: who === '3d' ? 'girl' : 'boy' } : { look: '2d', character: who })
+export const choiceOf = (who: Who): Partial<Settings> => (is3d(who) ? { look: '3d', figure: figureOf(who) } : { look: '2d', character: who })
